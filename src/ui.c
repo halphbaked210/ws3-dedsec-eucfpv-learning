@@ -179,7 +179,7 @@ void ui_summary_part(uint8_t part)
         lcd_noise(0, PN_Y + PN_H, LCD_PX_W, LCD_PX_H - PN_Y - PN_H, 0x0666);
     } else if (part == 1) {
         lcd_noise(0, PN_Y, PN_X, PN_H, 0x2D5B);
-        lcd_noise(PN_X + PN_W, PN_Y, LCD_PX_W - PN_X - PN_W, PN_H, 0x94E7);
+        lcd_noise(152, PN_Y, 8, PN_H, 0x14E7);
     } else if (part < 6) {                           /* the panel, 16 rows a part: all at once would stall the control loop */
         y = (uint8_t)(PN_Y + (part - 2) * (PN_H / 4));
         lcd_fill(PN_X, y, PN_W, PN_H / 4, 0x0000);
