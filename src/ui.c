@@ -607,7 +607,7 @@ static void saver_static(uint8_t y) REENT /* one row of static, leaving out the 
 {
     static uint8_t XD x, ry, w, a, b;
     x = 0;
-    while (sv_i < EUCFPV_BYTES) {
+    while (sv_i + 1 < EUCFPV_BYTES) {
         ry = (uint8_t)(sv_y + (eucfpv_art[sv_i + 1] >> 6));
         if (ry > y) break;
         w = eucfpv_art[sv_i + 1] & 63;
