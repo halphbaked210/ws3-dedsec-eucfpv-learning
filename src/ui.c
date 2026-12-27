@@ -12,6 +12,7 @@
 #include "sprites.h"
 #include "logo.h"
 #include "stats.h"
+#include "eucfpv_splash.h"
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
 #define NBOX  (3 + NPORTS)               /* the 3 header boxes, then the port cells */
@@ -34,7 +35,7 @@ static uint8_t XD badge_k[NPORTS];               /* ROT: the port number's colou
 static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at its last visit */
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
-#define UI_C_DKGREEN 0xFFFF                      /* ROT: an empty port's number, and the barbed wire's frame (#0e5a06) */
+#define UI_C_DKGREEN 0x0AC0                      /* ROT: an empty port's number, and the barbed wire's frame (#0e5a06) */
 #define UI_C_BONE    0xFFFF                      /* ROT: the input skull (#e8dcc8) */
 
 /* ROT screensaver: no battery anywhere, nothing running, no key changing anything for SAVER_AFTER control passes (about 3 min) */
@@ -89,70 +90,20 @@ static void centered(uint8_t y, const char *text, uint8_t sx, uint8_t sy, uint16
 
 #define ROT (th_get() == TH_ROT)
 
-/* ROT borders.  Their arguments are shared variables in external RAM, not parameters: these run deep in the screen code (inside a cell
- * repaint), where every byte of stack counts, and plain functions with no parameters keep both the stack and the direct RAM free. */
-static uint8_t XD tn_x, tn_y, tn_w, tn_len, tn_step, tn_i, tn_k;
-static int8_t  XD tn_dir;
-static uint16_t XD tn_c;
-
-/* a thorned line at tn_x, tn_y, tn_w long: a 1-pixel line with a barb of tn_len pixels every tn_step pixels, down (tn_dir 1) or up (-1) */
-static void thorns(void)
-{
-    lcd_fill(tn_x, tn_y, tn_w, 1, tn_c);
-    for (tn_i = 2; tn_i + 2 < tn_w; tn_i += tn_step)
-        for (tn_k = 1; tn_k <= tn_len; tn_k++) lcd_fill((uint8_t)(tn_x + tn_i), (uint8_t)(tn_y + tn_dir * (int8_t)tn_k), 1, 1, tn_c);
-}
-
-/* ROT splash: static, a black band with barbed edges, the wordmark between two skulls, the version on its own strip */
+/* EUCFPV boot splash: the 128x64 picture centred on the 160x80 screen */
 static void rot_splash(void) REENT
 {
-    lcd_noise(0, 0, LCD_PX_W, LCD_PX_H, 0x5EED);
-    lcd_fill(0, 9, LCD_PX_W, 50, th(R_BG));
-    tn_x = 0; tn_w = LCD_PX_W; tn_len = 2; tn_step = 6; tn_c = th(R_DIM);
-    tn_y = 9; tn_dir = -1; thorns();
-    tn_y = 58; tn_dir = 1; thorns();
-    lcd_fill(0, 68, LCD_PX_W, 10, th(R_BG));
+    uint16_t i;
+    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
+    for (i = 0; i < EUCFPV_RUNS * 4; i += 4)
+        lcd_fill((uint8_t)(16 + eucfpv_art[i + 1]), (uint8_t)(3 + eucfpv_art[i]), eucfpv_art[i + 2], 1,
+                 eucfpv_colors[eucfpv_art[i + 3]]);
 }
 
-/* One frame of the ROT boot: the static strips crawl; frames 0-1 the band is empty (no signal), 2-5 the wordmark comes in torn
- * (rows shifted sideways, early rows dropping out), from 6 it is clean and the skulls are there. */
+/* The picture is still: each frame only holds it on the screen for UI_SPLASH_MS. */
 void ui_splash_frame(uint8_t n) REENT
 {
-    uint8_t j, lx = (uint8_t)((LCD_PX_W - LOGO_W) / 2), sw = spr_w[SPR_SKULL], sh = spr_h[SPR_SKULL];
-    int8_t off;
-    uint16_t s;
-    lcd_noise(0, 0, LCD_PX_W, 7, (uint16_t)(0x1234 + n * 977u));
-    lcd_noise(0, 61, LCD_PX_W, 7, (uint16_t)(0x4321 + n * 613u));
-    if (n < 2) return;
-    if (n >= 20) {                                    /* a neon flash, then the clean wordmark */
-        lcd_bitmap(lx, 12, LOGO_W, LOGO_H, logo_bits, n == 20 ? th(R_BG) : UI_C_NEON, n == 20 ? UI_C_NEON : th(R_BG));
-        return;
-    }
-    if (n < 10) lcd_fill((uint8_t)(lx - 4), 12, LOGO_W + 8, LOGO_H, th(R_BG));
-    s = (uint16_t)(0xACE1 + n * 31u);
-    for (j = 0; n < 10 && j < LOGO_H; j++) {
-        s = LCD_LFSR(s);
-        off = 0;
-        if (n < 6 && (s & 3) == 0) off = (int8_t)((s >> 4) & 7) - 3;     /* a quarter of the rows torn by up to 3 pixels */
-        if (n < 4 && (s & 0x300) == 0) continue;                       /* and some missing while the signal is weak */
-        lcd_bitmap((uint8_t)(lx + off), (uint8_t)(12 + j), LOGO_W, 1, logo_bits + j * LOGO_STRIDE, UI_C_NEON, th(R_BG));
-    }
-    if (n >= 10 && n <= 14) {                         /* a scan line sweeps the wordmark (44 rows): 11 rows lit white, then neon again */
-        j = (uint8_t)((n - 10) * 11);
-        if (n < 14) lcd_bitmap(lx, (uint8_t)(12 + j), LOGO_W, 11, logo_bits + j * LOGO_STRIDE, th(R_TEXT), th(R_BG));
-        if (j) { j -= 11; lcd_bitmap(lx, (uint8_t)(12 + j), LOGO_W, 11, logo_bits + j * LOGO_STRIDE, UI_C_NEON, th(R_BG)); }
-    }
-    if (n == 6 || n == 16 || n == 18) {
-        uint8_t k, sx[2], sy = (uint8_t)(34 - sh / 2);
-        sx[0] = (uint8_t)((lx - sw) / 2); sx[1] = (uint8_t)(lx + LOGO_W + (LCD_PX_W - lx - LOGO_W - sw) / 2);
-        for (k = 0; k < 2; k++) {
-            if (n == 6) lcd_bitmap(sx[k], sy, sw, sh, SPR_BITS(SPR_SKULL), th(R_TEXT), th(R_BG));
-            else if ((n == 16) == (k == 0)) {         /* the eyes open one by one: the pupils (sprite row 8, columns 4 and 12) light green */
-                lcd_fill((uint8_t)(sx[k] + 3), (uint8_t)(sy + 8), 3, 1, UI_C_NEON); lcd_fill((uint8_t)(sx[k] + 4), (uint8_t)(sy + 7), 1, 3, UI_C_NEON);
-                lcd_fill((uint8_t)(sx[k] + 11), (uint8_t)(sy + 8), 3, 1, UI_C_NEON); lcd_fill((uint8_t)(sx[k] + 12), (uint8_t)(sy + 7), 1, 3, UI_C_NEON);
-            }
-        }
-    }
+    (void)n;
 }
 
 void ui_splash(void)
@@ -350,22 +301,17 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
     } else fmt_v2(t, cal_port_mv(s->tgt));
     box(e, bg);
     pad(t, 6);
-    put(e, box_x(e) + 14, UI_HDR_Y + 6, 1, col, bg, t);      /* small text after the big icon */
+    put(e, box_x(e) + 15, UI_HDR_Y + 6, 1, col, bg, t);      /* small text after the label */
 }
 
-/* ROT: the big icon in each header box's left margin (current: a bolt that crackles while charging, input: a bone skull, red on an
- * alarm, target: a spike), drawn on every visit at twice its size. */
+/* Each header box's inline label: A (current), IN (input, red on an alarm), V (target). */
 static void header_icon(const ui_state_t *s, uint8_t e, uint16_t bg) REENT
 {
-    uint8_t spr, k;
-    uint16_t c = UI_C_NEON;
-    if (e == 0) spr = s->run && ((anim >> 6) & 1) ? SPR_BOLT_SPARK : SPR_BOLT;
-    else if (e == 1) { spr = SPR_SKULL5; c = s->alarm ? th(R_BAD) : UI_C_BONE; }
-    else spr = SPR_SPIKE5;
-    k = (uint8_t)(spr + (e == 1 ? (s->alarm ? 0xC0 : 0x80) : 0x40));
+    static const CODE char *const LABEL[] = { "A", "IN", "V" };
+    uint8_t k = (uint8_t)(e == 1 && s->alarm ? 2 : 1);
     if (hdr_icon[e] == k) return;                    /* only when it changes: the control pass is the charger's clock */
     hdr_icon[e] = k;
-    lcd_sprite2((uint8_t)(box_x(e) + 2), UI_HDR_Y + 3, 10, 14, SPR_BITS(spr), 0, 0, c, bg, 0);    /* twice its size */
+    lcd_text((uint8_t)(box_x(e) + 3), UI_HDR_Y + 6, LABEL[e], 1, 1, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
 }
 
 /* ROT: the 2-pixel strip between the header and the cells (y 20-21) is a charge bar for the whole charger: how close the cells are
@@ -400,24 +346,10 @@ static void amps1(char XD *t, uint8_t iu) { fmt_a1(t, cal_set_to_ma(iu)); }
 static uint8_t XD eye_spr;
 static void eye(const ui_state_t *s, uint8_t p, uint8_t st)
 {
-    static const CODE uint8_t GAZE[8] = { SPR_EYE_OPEN, SPR_EYE_OPEN, SPR_EYE_LEFT, SPR_EYE_OPEN, SPR_EYE_OPEN, SPR_EYE_RIGHT, SPR_EYE_OPEN, SPR_EYE_HALF };
-    static uint16_t XD q;
-    static uint8_t XD c, lc;
-    eye_spr = st;
-    if (st == PS_FULL || st == PS_FAULT || st == PS_BLEED) return;              /* their own icons, never looking */
-    if (look_n) {                                                                /* every other eye looks toward that port */
-        c = p % 3; lc = look_p % 3;
-        eye_spr = lc < c ? SPR_EYE_LEFT : lc > c ? SPR_EYE_RIGHT : SPR_EYE_OPEN;
-        return;
-    }
-    if (st == PS_IDLE) {                                                         /* asleep; now and then it opens for a moment */
-        q = anim >> 6; q += p * 11u;
-        eye_spr = ((uint8_t)q & 63) == 0 ? SPR_EYE_OPEN : SPR_EYE_SHUT;
-        return;
-    }
-    if (st != PS_CHARGE) return;
-    q = s->i[p]; q /= 16u; q += 1u; q *= anim; q >>= 8; q += p * 3u;
-    eye_spr = GAZE[(uint8_t)q & 7];
+    /* one fixed symbol per state, by PS_*: idle, testing, charging, rest, full, bleed, fault */
+    static const CODE uint8_t SYM[7] = { SPR_EYE_SHUT, SPR_EYE_HALF, SPR_EYE_OPEN, SPR_EYE_REST, SPR_SPIKE, SPR_DROP, SPR_SKULL_S };
+    (void)s; (void)p;
+    eye_spr = SYM[st];
 }
 
 /* the lower line of a cell in the views other than the current: 6 characters; 0 = nothing to say yet (the current is shown) */
@@ -453,12 +385,20 @@ static void element(const ui_state_t *s, uint8_t e) REENT
     static char XD t[10];                      /* external RAM: direct RAM is full */
     uint8_t k, p, part, x, y, st, off, full;
     uint16_t fg, bg;
+    static uint8_t XD tint;                    /* external RAM: keeps the stack frame small */
     if (e < 3) { header(s, e, t); return; }
     k = e - 3; p = k / 3; part = k % 3;
     x = box_x(p % 3); y = cell_y(p);
     st = s->state[p]; off = s->set[p] == PV_OFF;
     full = !s->ps && st == PS_FULL;                  /* a full port's cell is tinted, so it shows from across the room */
-    bg = full ? th(R_FULL) : (!s->ps && st == PS_FAULT) ? UI_C_BLOOD : th(R_BOX);
+    /* the whole field shows the state: red while working, green when done, orange on a fault */
+    tint = 0;
+    if (!s->ps) {
+        if (full) tint = 1;
+        else if (st == PS_FAULT) tint = 3;
+        else if (st != PS_IDLE) tint = 2;
+    }
+    bg = tint == 1 ? UI_C_DONE : tint == 2 ? UI_C_WORK : tint == 3 ? UI_C_ERR : th(R_BOX);
     if (!s->ps) {
         static uint8_t XD emp;                       /* external RAM: element's stack frame stays at its stock size */
         emp = st == PS_IDLE && s->v[p] < SAVER_EMPTY;
@@ -527,7 +467,9 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             last_cv[p] = cv;
             if (pulse[p]) { pulse[p]--; fg = UI_C_NEON; }
         } else last_cv[p] = 0;
-        if (ROT) { put(e, x + 13, y + 4, 1, fg, bg, t); return; }
+        if (tint) fg = tint == 2 ? 0xFFFF : 0x0000;
+        if (full) scopy(t, "OK  ");
+        if (ROT) { put(e, x + 13, y + 4, full ? 2 : 1, fg, bg, t); return; }
     } else if (part == 1) {
         /* charging: the measured current, 1 s in 4 the target; idle: the target; an OFF port says so; else the state */
         static const CODE char *const NAME[] = { "", "TEST", "", "REST", "FULL", "BLEED", "ERR" };   /* by PS_* */
@@ -538,11 +480,13 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         else if (s->view && (st == PS_CHARGE || st == PS_FULL) && view_text(s, p, t)) fg = full ? fg : th(R_INFO);   /* a full cell keeps its own colours */
         else if (st == PS_CHARGE) fmt_a2(t, cal_port_ma(s->i[p]));
         else scopy(t, NAME[st]);
+        if (full && !s->view) { fmt_v2(t, cal_port_mv(s->v[p])); t[4] = 'V'; t[5] = 0; }
+        if (tint) fg = tint == 2 ? 0xFFFF : 0x0000;
         pad(t, 6);
         if (ROT) { put(e, x + 13, y + 19, 1, fg, bg, t); return; }   /* ROT: small, under the eye */
     } else {
         st &= 7;
-        fg = full ? th(R_BG) : th(R_DOT0 + st);
+        fg = tint == 2 ? 0xFFFF : tint ? 0x0000 : th(R_DOT0 + st);
         if (st == PS_FAULT && !s->blink) fg = bg;              /* errors blink */
         {
             /* the port number's colour, then the big eye: sprites 0..6 are the PS_* icons; a charging eye looks around and blinks */
@@ -607,7 +551,7 @@ static void saver_strip(void) REENT
     for (r = 0; r < 3; r++) {
         y = (uint8_t)(((anim >> 3) * (r + 1u) + r * 53u) % (LCD_PX_W - 7));
         if (y > r) lcd_noise((uint8_t)(y - r - 1), (uint8_t)(6 + r * 30), (uint8_t)(r + 1), 7, anim);   /* static over where it just was */
-        lcd_bitmap(y, (uint8_t)(6 + r * 30), 7, 7, SPR_BITS(SPR_SKULL_S), UI_C_NEON, th(R_BG));
+        lcd_bitmap(y, (uint8_t)(6 + r * 30), 7, 7, SPR_BITS(SPR_EYE_OPEN), UI_C_NEON, th(R_BG));
     }
 }
 
