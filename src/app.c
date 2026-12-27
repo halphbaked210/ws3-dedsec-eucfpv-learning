@@ -57,7 +57,6 @@ static tele_ctx_t XD tctx;                    /* what the telemetry reads (tele.
 #define STORE_AFTER_S   7031u                 /* every cell full 2 h (in 1.024 s) at 4.20 / 4.35 V: offer the storage voltage ... */
 #define STORE_AGAIN_S   586u                  /* ... again 10 min later if nobody answered ... */
 #define STORE_ASKS      3                     /* ... this many times at most */
-#define FINALE_PASSES   12                    /* ROT: a frame of the end-of-run animation every this many passes (ui.h) */
 static uint8_t  XD view, done, store_asks, sum_mode, sum_frame, sum_div;   /* sum_mode: 0 run summary, 1 storage offer */
 static uint8_t  XD fin_packs;                 /* stats.packs when the finale played: a new cell gets its own, a top-up does not */
 static uint8_t  XD store_on, store_prev;      /* a storage run: the target it replaced, put back when the run stops (never saved) */
@@ -215,7 +214,6 @@ void app_boot(void)
     lcd_init();
     hal_wdt_feed();
     ui_splash();
-    buzz_play(PAT_BOOT);
     for (n = 0; n < UI_SPLASH_FRAMES && input_get() == EV_NONE; n++) { hal_wdt_feed(); ui_splash_frame(n); hal_delay_ms(UI_SPLASH_MS); }   /* about 3 s; any key skips the rest */
     while (input_get() != EV_NONE) ;
     hal_wdt_feed();
@@ -329,38 +327,50 @@ static void ports_leave(void) { save_cfg(); screen = 0; ui_main_init(); }
 static void ports_key(uint8_t ev) { mode_result(portset_event(ev), 0, ports_leave); }
 
 /* the end of a run (every cell full): its summary, or the offer to take the cells down to the storage voltage */
-static char XD sum_l2[22], sum_big[10], sum_small[24];
+static char XD sum_l2[12], sum_big[12], sum_small[10], sum_warn[16];
+#define CHECK_MOHM 200                     /* a full cell reading above this is named on the end screen */
 static void summary_text(void)
 {
-    static uint8_t XD n;
-    n = fmt_u(sum_l2, stats.packs); strcpy(sum_l2 + n, stats.packs == 1 ? " PACK  " : " PACKS  ");
-    n = (uint8_t)strlen(sum_l2);
+    static uint8_t XD n, p, bad;
+    n = fmt_u(sum_l2, stats.packs); strcpy(sum_l2 + n, store_on ? " STORED" : stats.packs == 1 ? " PACK" : " PACKS");
     el_s = now_s; el_s -= run_s; el_s /= 59u;                        /* minutes (59 x 1.024 s) */
-    n += fmt_u(sum_l2 + n, el_s); strcpy(sum_l2 + n, " MIN");
-    n = fmt_u(sum_big, stats.total_mah); strcpy(sum_big + n, "MAH");
-    if (stats.weak < NPORTS) {
-        strcpy(sum_small, "WEAKEST P"); sum_small[9] = (char)('1' + stats.weak); sum_small[10] = ' ';
-        n = 11 + fmt_u(sum_small + 11, stats.r_mohm[stats.weak]); strcpy(sum_small + n, " MOHM");
-    } else strcpy(sum_small, "ANY KEY: BACK");
+    n = fmt_u(sum_small, el_s); strcpy(sum_small + n, " MIN");
+    n = fmt_u(sum_big, stats.total_mah); strcpy(sum_big + n, " MAH");
+    bad = 0;
+    for (p = 0; p < NPORTS; p++) if (cout.state[p] == PS_FULL && stats.r_mohm[p] > CHECK_MOHM) bad++;
+    sum_warn[0] = 0;
+    if (!bad) return;
+    strcpy(sum_warn, "CHECK"); n = 5;
+    if (bad > 3) { sum_warn[n++] = ' '; sum_warn[n++] = 'P'; }    /* many: "CHECK P12345" */
+    for (p = 0; p < NPORTS; p++) {
+        if (cout.state[p] != PS_FULL || stats.r_mohm[p] <= CHECK_MOHM) continue;
+        if (bad <= 3) { sum_warn[n++] = ' '; sum_warn[n++] = 'P'; }
+        sum_warn[n++] = (char)('1' + p);
+    }
+    sum_warn[n] = 0;
 }
 
 /* one part of the summary (or of the storage offer), one per control pass */
 static void summary_part(uint8_t part)
 {
+    if (!sum_mode) {
+        if (!part) ui_summary_set(sum_l2, sum_small, sum_big, sum_warn);
+        ui_summary_part(part);
+        return;
+    }
     if (!part) {
         ui_msg_later = 1;
-        if (sum_mode) ui_message(R_WARN, "STORE THEM?", "FULL FOR 2 HOURS", settings.volt == VOLT_4_35 ? "3.85V" : "3.80V", "B2 STORAGE   B1 KEEP");
-        else ui_message(R_GOOD, store_on ? "ALL STORED" : "ALL FULL", sum_l2, sum_big, sum_small);
+        ui_message(R_WARN, "STORE THEM?", "FULL FOR 2 HOURS", settings.volt == VOLT_4_35 ? "3.85V" : "3.80V", "B2 STORAGE   B1 KEEP");
         ui_msg_later = 0;
     }
     ui_message_part(part);
 }
 
-/* the finale frames (ROT, the run summary only), then the message parts, one step every few passes */
+/* the parts of the screen, one step every other pass */
 static void summary_open(uint8_t mode)
 {
     screen = SCR_SUMMARY; sum_mode = mode; sum_div = 0;
-    sum_frame = mode ? UI_FINALE_FRAMES : 0;
+    sum_frame = 0;
     if (!mode) summary_text();
 }
 static void summary_close(void) { screen = 0; ui_main_init(); }
@@ -594,7 +604,7 @@ void app_pass(void)
         for (k = 0; k < NPORTS; k++) {
             hal_pwm(k, cout.duty[k]);
             hal_sw(k, cout.sw[k]);
-            if (cout.event[k] == CE_FULL) { buzz_play(PAT_DONE); tele_event(EV_PORT_FULL, k); }
+            if (cout.event[k] == CE_FULL) tele_event(EV_PORT_FULL, k);
             if (cout.event[k] == CE_FAULT) { buzz_play(PAT_ERROR); tele_event(EV_PORT_FAULT, k); }
         }
     } else if (!rail_hold) {
@@ -640,11 +650,9 @@ void app_pass(void)
         if (++text_row == MENU_ROWS) text_row = 0;
         msg_code = 0;
     } else if (screen == SCR_SUMMARY) {
-        if (sum_frame < UI_FINALE_FRAMES + UI_MSG_PARTS && ++sum_div >= (sum_frame < UI_FINALE_FRAMES ? FINALE_PASSES : 2)) {
+        if (sum_frame < UI_MSG_PARTS && ++sum_div >= 2) {
             sum_div = 0;
-            if (sum_frame < UI_FINALE_FRAMES) ui_finale_frame(sum_frame);    /* ROT: the finale ... */
-            else summary_part((uint8_t)(sum_frame - UI_FINALE_FRAMES));      /* ... then the summary, a part per step */
-            sum_frame++;
+            summary_part(sum_frame++);
         }
         msg_code = 0;
     } else if (cond && screen == 0) {

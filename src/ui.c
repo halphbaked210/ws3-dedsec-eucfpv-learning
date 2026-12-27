@@ -12,7 +12,9 @@
 #include "sprites.h"
 #include "logo.h"
 #include "stats.h"
+#include "sup.h"
 #include "eucfpv_splash.h"
+#include "bolt.h"
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
 #define NBOX  (3 + NPORTS)               /* the 3 header boxes, then the port cells */
@@ -35,7 +37,9 @@ static uint8_t XD badge_k[NPORTS];               /* ROT: the port number's colou
 static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at its last visit */
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
-#define UI_C_DKGREEN 0x0AC0                      /* ROT: an empty port's number, and the barbed wire's frame (#0e5a06) */
+#define UI_C_BOLT    0xBFE0                      /* the charging bolt: yellow-green (#beff00) */
+#define UI_C_DRAIN   0xFF20                      /* the DRAIN / STORE word: yellow (#ffe600) */
+#define UI_C_LOGOTX  0x2E62                      /* the small name on the end screen, a little darker than the neon (#2dcd10) */
 #define UI_C_BONE    0xFFFF                      /* ROT: the input skull (#e8dcc8) */
 
 /* ROT screensaver: no battery anywhere, nothing running, no key changing anything for SAVER_AFTER control passes (about 3 min) */
@@ -90,14 +94,23 @@ static void centered(uint8_t y, const char *text, uint8_t sx, uint8_t sy, uint16
 
 #define ROT (th_get() == TH_ROT)
 
+/* A picture packed by tools/gen_eucfpv.py, at x0,y0: two bytes a run (colour and x; rows down and width) */
+static void picture(uint8_t x0, uint8_t y0, const CODE uint8_t *art, uint16_t n, const CODE uint16_t *colors) REENT
+{
+    static uint16_t XD i;
+    static uint8_t XD w;
+    for (i = 0; i < n; i += 2) {
+        y0 += art[i + 1] >> 6;
+        w = art[i + 1] & 63;
+        if (w) lcd_fill((uint8_t)(x0 + (art[i] & 127)), y0, w, 1, colors[art[i] >> 7]);
+    }
+}
+
 /* EUCFPV boot splash: the 128x64 picture centred on the 160x80 screen */
 static void rot_splash(void) REENT
 {
-    uint16_t i;
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    for (i = 0; i < EUCFPV_RUNS * 4; i += 4)
-        lcd_fill((uint8_t)(16 + eucfpv_art[i + 1]), (uint8_t)(3 + eucfpv_art[i]), eucfpv_art[i + 2], 1,
-                 eucfpv_colors[eucfpv_art[i + 3]]);
+    picture(16, 8, eucfpv_art, EUCFPV_BYTES, eucfpv_colors);
 }
 
 /* The picture is still: each frame only holds it on the screen for UI_SPLASH_MS. */
@@ -109,20 +122,78 @@ void ui_splash_frame(uint8_t n) REENT
 void ui_splash(void)
 {
     rot_splash();
-    centered(69, "V" STR(FW_MAJOR) "." STR(FW_MINOR) FW_STAGE " " FW_BUILD_STR, 1, 1, th(R_DIM), th(R_BG));
 }
 
-/* ROT: the end of a run.  Static floods the screen, the wordmark burns through it in neon, then green flashes; the summary is
- * drawn over the last frame by the app. */
-void ui_finale_frame(uint8_t n)
+/* The end of a run: static round a black panel with rounded corners; the drone and name at the left, the numbers at the right.
+ * Drawn in UI_MSG_PARTS parts, one per control pass, like a message. */
+#define PN_X 8
+#define PN_Y 8
+#define PN_W 144
+#define PN_H 64
+static const char *XD u_packs, *XD u_mins, *XD u_mah, *XD u_warn;
+
+void ui_summary_set(const char *packs, const char *mins, const char *mah, const char *warn)
 {
-    static uint8_t XD lx, y;
-    lx = (uint8_t)((LCD_PX_W - LOGO_W) / 2);
-    if (n < 8) { lcd_noise(0, (uint8_t)(n * 10), LCD_PX_W, 10, (uint16_t)(0x51CA + n * 733u)); return; }   /* static floods down */
-    y = (uint8_t)((n - 8) * 6);                                       /* then the wordmark burns through, 6 rows a frame */
-    if (y >= LOGO_H) return;
-    lcd_fill(0, (uint8_t)(18 + y), LCD_PX_W, 6, th(R_BG));
-    lcd_bitmap(lx, (uint8_t)(18 + y), LOGO_W, (uint8_t)(LOGO_H - y < 6 ? LOGO_H - y : 6), logo_bits + y * LOGO_STRIDE, UI_C_NEON, th(R_BG));
+    u_packs = packs; u_mins = mins; u_mah = mah; u_warn = warn;
+}
+
+/* static in the corners of the panel, so they look rounded: the top two, or the bottom two */
+static void corners(uint8_t bottom)
+{
+    static const CODE uint8_t INSET[5] = { 4, 3, 2, 1, 1 };
+    static uint8_t XD i, y;
+    for (i = 0; i < 5; i++) {
+        y = bottom ? (uint8_t)(PN_Y + PN_H - 1 - i) : (uint8_t)(PN_Y + i);
+        lcd_noise(PN_X, y, INSET[i], 1, (uint16_t)(0x3A1Fu + y * 37u));
+        lcd_noise((uint8_t)(PN_X + PN_W - INSET[i]), y, INSET[i], 1, (uint16_t)(0x71C3u + y * 53u));
+    }
+}
+
+/* a stats line, centred on x 108 */
+static void stat_line(uint8_t y, const char *s)
+{
+    lcd_text((uint8_t)(108 - slen(s) * 3), y, s, 1, 1, UI_C_NEON, 0x0000);
+}
+
+/* the warning under the numbers in a very small 3 x 5 print (only the glyphs "CHECK Pn" needs), centred on x 108.
+ * Each glyph: 15 bits, top row first, left pixel highest. */
+static void tiny(uint8_t y, const char *s, uint16_t fg)
+{
+    static const CODE char SET[] = "CHEKP123456";
+    static const CODE uint16_t BITS[11] = { 0x7927, 0x5BED, 0x79A7, 0x5BAD, 0x6BA4, 0x2C97, 0x62A7, 0x638E, 0x5BC9, 0x798E, 0x39EF };
+    static uint8_t XD x, i, g, b;
+    x = (uint8_t)(108 - (slen(s) * 4 - 1) / 2);
+    for (i = 0; s[i]; i++, x += 4) {
+        for (g = 0; g < 11 && SET[g] != s[i]; g++) ;
+        if (g == 11) continue;
+        for (b = 0; b < 15; b++)
+            if (BITS[g] & (0x4000 >> b)) lcd_fill((uint8_t)(x + b % 3), (uint8_t)(y + b / 3), 1, 1, fg);
+    }
+}
+
+void ui_summary_part(uint8_t part)
+{
+    static uint8_t XD y;
+    if (part == 0) {
+        lcd_noise(0, 0, LCD_PX_W, PN_Y, 0xB0B0);
+        lcd_noise(0, PN_Y + PN_H, LCD_PX_W, LCD_PX_H - PN_Y - PN_H, 0x0666);
+    } else if (part == 1) {
+        lcd_noise(0, PN_Y, PN_X, PN_H, 0x2D5B);
+        lcd_noise(PN_X + PN_W, PN_Y, LCD_PX_W - PN_X - PN_W, PN_H, 0x94E7);
+    } else if (part < 6) {                           /* the panel, 16 rows a part: all at once would stall the control loop */
+        y = (uint8_t)(PN_Y + (part - 2) * (PN_H / 4));
+        lcd_fill(PN_X, y, PN_W, PN_H / 4, 0x0000);
+        if (part == 2) corners(0);
+        if (part == 5) corners(1);
+    } else if (part == 6) {
+        picture(14, 10, eucfpv_drone, EUCFPV_DRONE_BYTES, eucfpv_drone_colors);
+        lcd_text(14, 54, "EUCFPV", 1, 1, UI_C_LOGOTX, 0x0000);
+    } else {
+        stat_line(18, u_packs);
+        stat_line(32, u_mins);
+        stat_line(46, u_mah);
+        tiny(62, u_warn, UI_C_ERR);
+    }
 }
 
 static char XD mbig[10];                              /* the big line of the message on the screen */
@@ -197,36 +268,18 @@ static uint8_t changed(uint8_t e, uint16_t c)
     return 1;
 }
 
-/* ROT: the thorned border of box b (red round a fault cell), on its own so box_draw keeps no extra temporaries in direct RAM */
-static void box_thorns(uint8_t b, uint16_t bg)
-{
-    static uint8_t XD x, i;
-    (void)bg;
-    if (!ROT || b >= 3) return;                      /* ROT: barbed wire round the header boxes; the port cells are plain */
-    x = box_x(b);
-    lcd_fill(x, UI_HDR_Y, 1, UI_HDR_H, UI_C_DKGREEN);
-    lcd_fill((uint8_t)(x + UI_BOX_W - 1), UI_HDR_Y, 1, UI_HDR_H, UI_C_DKGREEN);
-    lcd_fill(x, UI_HDR_Y + UI_HDR_H - 1, UI_BOX_W, 1, UI_C_DKGREEN);
-    for (i = 0; i < UI_BOX_W - 2; i += 6) {
-        lcd_fill((uint8_t)(x + i), UI_HDR_Y, 3, 1, UI_C_NEON);                    /* the top wire, in lengths, with a barb under each */
-        lcd_fill((uint8_t)(x + i + 1), UI_HDR_Y + 1, 1, 1, UI_C_NEON);
-        lcd_fill((uint8_t)(x + i + 4), UI_HDR_Y + UI_HDR_H - 2, 1, 1, UI_C_NEON);  /* barbs standing on the bottom wire */
-    }
-}
-
-/* ROT: port p's number, coloured by what is in the port: dark green empty, green with a cell, red on a fault */
+/* port p's number: white in a black dot, on whatever colour the cell is */
 static void badge(uint8_t p, uint8_t k)
 {
-    static uint8_t XD x, y;
-    static uint16_t XD bc, dc;
+    static const CODE uint8_t HALF[11] = { 2, 3, 4, 5, 5, 5, 5, 5, 4, 3, 2 };    /* the dot, 11 x 11: half width of each row */
+    static uint8_t XD x, y, i;
     static char XD d[2];
     badge_k[p] = k;
     x = box_x(p % 3); y = cell_y(p);
-    bc = k == BK_FAULT ? th(R_BAD) : k == BK_CELL ? UI_C_NEON : UI_C_DKGREEN;
-    dc = k == BK_EMPTY ? UI_C_NEON : th(R_BG);
     d[0] = (char)('1' + p); d[1] = 0;
-    lcd_fill((uint8_t)(x + 1), (uint8_t)(y + 1), 10, UI_CELL_H - 2, bc);
-    lcd_text((uint8_t)(x + 3), (uint8_t)(y + 7), d, 1, 2, dc, bc);
+    for (i = 0; i < 11; i++)
+        lcd_fill((uint8_t)(x + 6 - HALF[i]), (uint8_t)(y + 8 + i), (uint8_t)(HALF[i] * 2 + 1), 1, 0x0000);
+    lcd_text((uint8_t)(x + 4), (uint8_t)(y + 10), d, 1, 1, 0xFFFF, 0x0000);
 }
 
 /* box b (a header box, or port b - 3) painted in bg, its elements marked as wiped */
@@ -245,14 +298,14 @@ static void box_draw(uint8_t b, uint16_t bg)
     badge(p, badge_k[p] == 0xFF ? BK_CELL : badge_k[p]);
 }
 
-static void box(uint8_t b, uint16_t bg) { if (box_bg[b] != bg) { box_draw(b, bg); box_thorns(b, bg); } }
+static void box(uint8_t b, uint16_t bg) { if (box_bg[b] != bg) box_draw(b, bg); }
 
 void ui_main_init(void)
 {
     uint8_t b;
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
     for (b = 0; b < NPORTS; b++) { last_st[b] = 0xFF; burst[b] = 0; last_cv[b] = 0; pulse[b] = 0; badge_k[b] = 0xFF; was_empty[b] = 0; }
-    for (b = 0; b < NBOX; b++) { box_draw(b, th(R_BOX)); box_thorns(b, th(R_BOX)); }
+    for (b = 0; b < NBOX; b++) box_draw(b, th(R_BOX));
     quiet_n = 0; saver = 0;
     next_el = 0;
 }
@@ -301,7 +354,7 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
     } else fmt_v2(t, cal_port_mv(s->tgt));
     box(e, bg);
     pad(t, 6);
-    put(e, box_x(e) + 15, UI_HDR_Y + 6, 1, col, bg, t);      /* small text after the label */
+    put(e, box_x(e) + 16, UI_HDR_Y + 6, 1, col, bg, t);      /* small text after the label */
 }
 
 /* Each header box's inline label: A (current), IN (input, red on an alarm), V (target). */
@@ -311,7 +364,7 @@ static void header_icon(const ui_state_t *s, uint8_t e, uint16_t bg) REENT
     uint8_t k = (uint8_t)(e == 1 && s->alarm ? 2 : 1);
     if (hdr_icon[e] == k) return;                    /* only when it changes: the control pass is the charger's clock */
     hdr_icon[e] = k;
-    lcd_text((uint8_t)(box_x(e) + 3), UI_HDR_Y + 6, LABEL[e], 1, 1, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
+    lcd_text((uint8_t)(box_x(e) + 2), UI_HDR_Y + 6, LABEL[e], 1, 1, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
 }
 
 /* ROT: the 2-pixel strip between the header and the cells (y 20-21) is a charge bar for the whole charger: how close the cells are
@@ -391,7 +444,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
     x = box_x(p % 3); y = cell_y(p);
     st = s->state[p]; off = s->set[p] == PV_OFF;
     full = !s->ps && st == PS_FULL;                  /* a full port's cell is tinted, so it shows from across the room */
-    /* the whole field shows the state: red while working, green when done, orange on a fault */
+    /* the whole field shows the state: very dark green while working, bright green when done, orange on a fault */
     tint = 0;
     if (!s->ps) {
         if (full) tint = 1;
@@ -467,12 +520,12 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             last_cv[p] = cv;
             if (pulse[p]) { pulse[p]--; fg = UI_C_NEON; }
         } else last_cv[p] = 0;
-        if (tint) fg = tint == 2 ? 0xFFFF : 0x0000;
+        if (tint) fg = tint == 2 ? UI_C_NEON : 0x0000;
         if (full) scopy(t, "OK  ");
         if (ROT) { put(e, x + 13, y + 4, full ? 2 : 1, fg, bg, t); return; }
     } else if (part == 1) {
         /* charging: the measured current, 1 s in 4 the target; idle: the target; an OFF port says so; else the state */
-        static const CODE char *const NAME[] = { "", "TEST", "", "REST", "FULL", "BLEED", "ERR" };   /* by PS_* */
+        static const CODE char *const NAME[] = { "", "TEST", "", "REST", "FULL", "DRAIN", "ERR" };   /* by PS_* */
         fg = full ? th(R_BG) : status_color(st);
         if (st == PS_IDLE && off) { scopy(t, "OFF"); fg = th(R_DIM); }
         else if ((st == PS_CHARGE && s->tphase && !s->view) || st == PS_IDLE) { t[0] = '>'; amps1(t + 1, s->want[p]); fg = th(R_INFO); }
@@ -481,12 +534,16 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         else if (st == PS_CHARGE) fmt_a2(t, cal_port_ma(s->i[p]));
         else scopy(t, NAME[st]);
         if (full && !s->view) { fmt_v2(t, cal_port_mv(s->v[p])); t[4] = 'V'; t[5] = 0; }
-        if (tint) fg = tint == 2 ? 0xFFFF : 0x0000;
+        if (tint) fg = tint == 2 ? UI_C_NEON : 0x0000;
+        if (st == PS_BLEED && !s->ps) {              /* draining: on a storage setting (3.80 or 3.85 V) it says STORE; yellow */
+            if (s->volt == VOLT_3_80 || s->volt == VOLT_3_85) scopy(t, "STORE"); else scopy(t, "DRAIN");
+            fg = UI_C_DRAIN;
+        }
         pad(t, 6);
         if (ROT) { put(e, x + 13, y + 19, 1, fg, bg, t); return; }   /* ROT: small, under the eye */
     } else {
         st &= 7;
-        fg = tint == 2 ? 0xFFFF : tint ? 0x0000 : th(R_DOT0 + st);
+        fg = tint == 2 ? UI_C_NEON : tint ? 0x0000 : th(R_DOT0 + st);
         if (st == PS_FAULT && !s->blink) fg = bg;              /* errors blink */
         {
             /* the port number's colour, then the big eye: sprites 0..6 are the PS_* icons; a charging eye looks around and blinks */
@@ -496,7 +553,8 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             eye(s, p, st);                            /* eye_spr: worked out outside this deep frame */
             if (changed(e, fg) | (shown[e][1] != (char)(eye_spr + 1))) {
                 shown[e][1] = (char)(eye_spr + 1);
-                lcd_sprite2((uint8_t)(x + 37), (uint8_t)(y + 2), 14, 14, SPR_BITS(eye_spr), 0, 0, fg, bg, 0);
+                if (st == PS_CHARGE) lcd_bitmap((uint8_t)(x + 37), (uint8_t)(y + 2), 14, 14, bolt_bits, UI_C_BOLT, bg);   /* finer than a sprite */
+                else lcd_sprite2((uint8_t)(x + 37), (uint8_t)(y + 2), 14, 14, SPR_BITS(eye_spr), 0, 0, fg, bg, 0);
             }
         }
         return;

@@ -53,9 +53,7 @@ static const CODE uint8_t r_key[]    = { N_B6, 2, END };
 static const CODE uint8_t r_done[]   = { N_G6, 9, R, 4, N_B6, 9, R, 4, N_E7, 24, CRK, 12, END };
 static const CODE uint8_t r_error[]  = { CRK, 15, N_G6, 12, R, 6, N_DS6, 34, END };
 static const CODE uint8_t r_rail[]   = { N_A7, 6, R, 6, N_A7, 6, R, 6, N_A7, 6, R, 18, LOOP };
-static const CODE uint8_t r_finale[] = { CRK, 30, N_E6, 12, R, 5, N_B6, 12, R, 5, N_A6, 12, R, 5, N_G6, 12, R, 5, N_FS6, 12, R, 5, N_G6, 12, R, 5,
-                                         N_E6, 20, R, 8, N_E6, 12, R, 5, N_B6, 12, R, 5, N_A6, 12, R, 5, N_B6, 12, R, 5, N_D7, 12, R, 5,
-                                         N_E7, 60, CRK, 40, END };
+static const CODE uint8_t r_finale[] = { N_E6, 4, N_A6, 7, R, 6, N_E6, 4, N_A6, 7, R, 6, N_G6, 4, N_D7, 20, END };   /* all done: a quick triple beep */
 static const CODE uint8_t r_store[]  = { N_B6, 12, R, 7, N_A6, 12, R, 7, N_G6, 12, R, 7, N_E6, 36, CRK, 30, END };
 static const CODE uint8_t r_heart[]  = { N_E5, 5, R, 12, N_E5, 6, END };
 

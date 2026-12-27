@@ -2,8 +2,8 @@
 #ifndef SYMBIOZE_LOGO_H
 #define SYMBIOZE_LOGO_H
 #include "compat.h"
-#define LOGO_W      139
-#define LOGO_H      24
-#define LOGO_STRIDE 18
+#define LOGO_W      93
+#define LOGO_H      16
+#define LOGO_STRIDE 12
 extern const CODE uint8_t logo_bits[];
 #endif
