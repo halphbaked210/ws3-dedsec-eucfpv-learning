@@ -192,9 +192,24 @@ void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
 static const __code uint8_t * XD lcd_font;
 static uint8_t XD lcd_poke, lcd_mask, lcd_par;   /* a pixel of a stretch is inked when (column & lcd_mask) == lcd_par */
 
+static uint8_t XD col[6];                        /* the glyph being drawn: five columns and the spacing one */
+
+/* Fetches a glyph into col, thickened when lcd_bold.  REENT and apart from lcd_text to keep lcd_text's scratch out of the fast
+   RAM, which is the stack's room (tools/imgcheck.py). */
+static void glyph(uint8_t c) REENT
+{
+    static uint8_t XD i;
+    for (i = 0; i < 5; i++) col[i] = lcd_font[(uint8_t)(c - FONT_FIRST) * 5 + i];
+    col[5] = 0;
+    if (lcd_bold) {
+        if (c == '0') { col[0] = 0x3E; col[1] = 0x41; col[2] = 0x41; col[3] = 0x3E; col[4] = 0; }   /* a zero that stays open */
+        for (i = 5; i; i--) col[i] |= col[i - 1];
+    }
+}
+
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg)
 {
-    uint8_t col[6], c, r, i, j, k, rows = FONT_H_PX * sy, cols = FONT_W * sx;
+    uint8_t c, r, i, j, k, rows = FONT_H_PX * sy, cols = FONT_W * sx;
     uint8_t fh = fg >> 8, fl = fg & 0xFF, bh = bg >> 8, bl = bg & 0xFF;
 
     lcd_font = font_rot; lcd_poke = sx > 1 && sy > 1;   /* one look: the ROT font, big text poked (dotted) */
@@ -202,12 +217,7 @@ void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint1
         c = (uint8_t)*s;
         if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
         if (c < FONT_FIRST || c > FONT_LAST) c = ' ';
-        for (i = 0; i < 5; i++) col[i] = lcd_font[(uint8_t)(c - FONT_FIRST) * 5 + i];
-        col[5] = 0;                                              /* the spacing column */
-        if (lcd_bold) {
-            if (c == '0') { col[0] = 0x3E; col[1] = 0x41; col[2] = 0x41; col[3] = 0x3E; col[4] = 0; }   /* a zero that stays open */
-            for (i = 5; i; i--) col[i] |= col[i - 1];
-        }
+        glyph(c);
         window(x, y, cols, rows);
         for (r = 0; r < rows; r++) {
             k = r / sy;
