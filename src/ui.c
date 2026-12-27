@@ -10,11 +10,12 @@
 #include "version.h"
 #include "version_build.h"
 #include "sprites.h"
-#include "logo.h"
 #include "stats.h"
 #include "sup.h"
 #include "eucfpv_splash.h"
 #include "bolt.h"
+
+uint8_t XD lcd_bold;                     /* set: lcd_text prints bold (lcd.h) */
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
 #define NBOX  (3 + NPORTS)               /* the 3 header boxes, then the port cells */
@@ -354,7 +355,9 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
     } else fmt_v2(t, cal_port_mv(s->tgt));
     box(e, bg);
     pad(t, 6);
+    lcd_bold = 1;                                             /* the top row is printed bold */
     put(e, box_x(e) + 16, UI_HDR_Y + 6, 1, col, bg, t);      /* small text after the label */
+    lcd_bold = 0;
 }
 
 /* Each header box's inline label: A (current), IN (input, red on an alarm), V (target). */
@@ -364,7 +367,9 @@ static void header_icon(const ui_state_t *s, uint8_t e, uint16_t bg) REENT
     uint8_t k = (uint8_t)(e == 1 && s->alarm ? 2 : 1);
     if (hdr_icon[e] == k) return;                    /* only when it changes: the control pass is the charger's clock */
     hdr_icon[e] = k;
+    lcd_bold = 1;
     lcd_text((uint8_t)(box_x(e) + 2), UI_HDR_Y + 6, LABEL[e], 1, 1, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
+    lcd_bold = 0;
 }
 
 /* ROT: the 2-pixel strip between the header and the cells (y 20-21) is a charge bar for the whole charger: how close the cells are
@@ -522,7 +527,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         } else last_cv[p] = 0;
         if (tint) fg = tint == 2 ? UI_C_NEON : 0x0000;
         if (full) scopy(t, "OK  ");
-        if (ROT) { put(e, x + 13, y + 4, full ? 2 : 1, fg, bg, t); return; }
+        if (ROT) { put(e, x + 13, y + 2, 2, fg, bg, t); return; }
     } else if (part == 1) {
         /* charging: the measured current, 1 s in 4 the target; idle: the target; an OFF port says so; else the state */
         static const CODE char *const NAME[] = { "", "TEST", "", "REST", "FULL", "DRAIN", "ERR" };   /* by PS_* */
@@ -591,25 +596,46 @@ static uint8_t quiet(const ui_state_t *s) REENT
     return 1;
 }
 
-/* Four rows of the screensaver: static crawling down the screen, the green wordmark surfacing through it and sinking back
- * (a triangle wave of about 18 s).  Drawn one control pass in eight, about 7 ms each. */
-static void saver_strip(void) REENT
+/* The screensaver: the logo and name standing still in static that fills the screen and flows round them.  One small job a step,
+ * one step in eight control passes, so no pass grows by much: steps 0-3 clear the screen, step 4 draws the picture, steps 5-14
+ * redraw 8 rows of static each.  The static never touches the picture's pixels or the pixel either side of them (that stays black,
+ * so the picture reads), so nothing flickers; now and then the picture is drawn again over itself, in case a glitch marked it. */
+static uint16_t XD sv_i;                  /* the next run of the picture at or below the row being drawn */
+static uint8_t XD sv_y, sv_rounds;        /* that walk's row, and the rounds of static since the picture was drawn */
+
+static void saver_static(uint8_t y) REENT /* one row of static, leaving out the picture's runs on it */
 {
-    uint8_t r, y, lx = (uint8_t)((LCD_PX_W - LOGO_W) / 2), ly = (uint8_t)((LCD_PX_H - LOGO_H) / 2), ph = (uint8_t)(anim >> 4);
-    uint16_t tri = ph < 128 ? ph * 2u : (255u - ph) * 2u, keep = tri * 3u / 2u;
-    if (keep > 255) keep = 255;
-    for (r = 0; r < 4; r++) {
-        y = (uint8_t)(saver_row * 4 + r);
-        lcd_noise_row(y, (uint16_t)(anim * 13u + y * 101u),
-                      y >= ly && y < ly + LOGO_H ? logo_bits + (y - ly) * LOGO_STRIDE : logo_bits, lx,
-                      y >= ly && y < ly + LOGO_H ? LOGO_W : 0, (uint8_t)keep, UI_C_NEON);          /* width 0: a row with no logo */
+    static uint8_t XD x, ry, w, a, b;
+    x = 0;
+    while (sv_i < EUCFPV_BYTES) {
+        ry = (uint8_t)(sv_y + (eucfpv_art[sv_i + 1] >> 6));
+        if (ry > y) break;
+        w = eucfpv_art[sv_i + 1] & 63;
+        if (w && ry == y) {
+            a = (uint8_t)(15 + (eucfpv_art[sv_i] & 127));          /* the picture is at x 16: one black pixel before the run */
+            b = (uint8_t)(a + w + 2);                              /* and one after it */
+            if (a > x) lcd_noise(x, y, (uint8_t)(a - x), 1, (uint16_t)(anim * 13u + y * 101u + x * 37u + 1u));
+            if (b > x) x = b;
+        }
+        sv_y = ry; sv_i += 2;
     }
-    if (++saver_row == LCD_PX_H / 4) saver_row = 0;
-    /* three small skulls drift across at their own speeds; static fills in behind them */
-    for (r = 0; r < 3; r++) {
-        y = (uint8_t)(((anim >> 3) * (r + 1u) + r * 53u) % (LCD_PX_W - 7));
-        if (y > r) lcd_noise((uint8_t)(y - r - 1), (uint8_t)(6 + r * 30), (uint8_t)(r + 1), 7, anim);   /* static over where it just was */
-        lcd_bitmap(y, (uint8_t)(6 + r * 30), 7, 7, SPR_BITS(SPR_EYE_OPEN), UI_C_NEON, th(R_BG));
+    if (x < 160) lcd_noise(x, y, (uint8_t)(160 - x), 1, (uint16_t)(anim * 13u + y * 101u + x * 37u + 1u));
+}
+
+static void saver_step(void) REENT
+{
+    static uint8_t XD p, r;
+    p = saver_row;
+    if (p < 4) lcd_fill(0, (uint8_t)(p * 20), LCD_PX_W, 20, 0x0000);
+    else if (p == 4) picture(16, 8, eucfpv_art, EUCFPV_BYTES, eucfpv_colors);
+    else {
+        if (p == 5) { sv_i = 0; sv_y = 8; }                        /* from the top: the picture starts at row 8 */
+        p = (uint8_t)((p - 5) * 8);
+        for (r = 0; r < 8; r++) saver_static((uint8_t)(p + r));
+    }
+    if (++saver_row == 15) {
+        saver_row = 5;
+        if (++sv_rounds == 32) { sv_rounds = 0; saver_row = 4; }
     }
 }
 
@@ -624,8 +650,9 @@ void ui_main_step(const ui_state_t *s)
         if (saver) ui_main_init();                    /* back to the charger screen, all of it repainted */
     }
     if (quiet_n >= SAVER_AFTER) {
+        if (!saver) { saver_row = 0; sv_rounds = 0; }
         saver = 1;
-        if ((anim & 7) == 0) saver_strip();
+        if ((anim & 7) == 0) saver_step();
         return;
     }
     if (++next_el == NELEM) next_el = 0;

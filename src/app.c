@@ -214,7 +214,7 @@ void app_boot(void)
     lcd_init();
     hal_wdt_feed();
     ui_splash();
-    for (n = 0; n < UI_SPLASH_FRAMES && input_get() == EV_NONE; n++) { hal_wdt_feed(); ui_splash_frame(n); hal_delay_ms(UI_SPLASH_MS); }   /* about 3 s; any key skips the rest */
+    for (n = 0; n < UI_SPLASH_FRAMES && input_get() == EV_NONE; n++) { hal_wdt_feed(); ui_splash_frame(n); hal_delay_ms(UI_SPLASH_MS); }   /* about 5 s; any key skips the rest */
     while (input_get() != EV_NONE) ;
     hal_wdt_feed();
 

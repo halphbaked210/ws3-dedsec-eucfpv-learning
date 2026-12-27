@@ -10,6 +10,7 @@ void lcd_init(void);
 void lcd_wake(void);              /* sleep-out; the panel wants 5 ms before lcd_reconfig */
 void lcd_reconfig(void);          /* re-send the panel registers (not the picture); see lcd.c */
 void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color);
+extern uint8_t XD lcd_bold;       /* 1: each glyph is inked a pixel wider (into its spacing column), with a plain zero */
 /* sx, sy: integer stretch of the 6x8 cell.  Characters outside the font draw as space. */
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg);
 
@@ -21,10 +22,6 @@ void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint1
 #define LCD_LFSR(s)   ((uint16_t)(((s) >> 1) ^ (((s) & 1) ? 0xB400u : 0u)))
 #define LCD_STATIC(s) (((s) & 7) < 5 ? 0x0000 : ((s) & 7) == 5 ? 0x2945 : ((s) & 7) == 6 ? 0x6B4D : 0xD69A)
 void lcd_noise(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t seed) REENT;
-/* One full-width row of static at y.  If bw is not 0, bits is one row of a 1-bit image, bw pixels wide, placed at bx: each of its lit
- * pixels shows in fg with a chance of keep/256 (0: never, 255: almost always), so the image surfaces through the static. */
-void lcd_noise_row(uint8_t y, uint16_t seed, const CODE uint8_t *bits, uint8_t bx, uint8_t bw, uint8_t keep, uint16_t fg) REENT;
-#define LCD_SURFACE(bits, i, s, keep) (((bits)[(i) >> 3] & (0x80 >> ((i) & 7))) && (uint8_t)((s) >> 8) < (keep))
 /* 1 bit per pixel, rows top to bottom padded to whole bytes, MSB = leftmost (tools/gen_sprites.py, tools/gen_logo.py) */
 void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *bits, uint16_t fg, uint16_t bg) REENT;
 /* ROT: a sprite up to 7 pixels wide (one byte a row) drawn at twice its size, its top-left at (ox, oy) inside the w x h area at x, y
