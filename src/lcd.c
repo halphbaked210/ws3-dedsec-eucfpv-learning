@@ -238,7 +238,7 @@ void lcd_noise(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t seed) REENT
 {
     uint16_t n = (uint16_t)w * h, s = seed ? seed : 1, c;
     window(x, y, w, h);
-    while (n--) { s = LCD_LFSR(s); c = LCD_STATIC(s); tx(c >> 8); tx(c & 0xFF); }
+    while (n--) { s = LCD_LFSR(s); c = LCD_STATIC(s); if (lcd_green) c = (c >> 1) & 0x03E0; tx(c >> 8); tx(c & 0xFF); }
     CS = 1;
 }
 

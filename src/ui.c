@@ -16,6 +16,7 @@
 #include "bolt.h"
 
 uint8_t XD lcd_bold;                     /* set: lcd_text prints bold (lcd.h) */
+uint8_t XD lcd_green;                    /* set: lcd_noise draws dim green static (lcd.h) */
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
 #define NBOX  (3 + NPORTS)               /* the 3 header boxes, then the port cells */
@@ -596,47 +597,66 @@ static uint8_t quiet(const ui_state_t *s) REENT
     return 1;
 }
 
-/* The screensaver: the logo and name standing still in static that fills the screen and flows round them.  One small job a step,
- * one step in eight control passes, so no pass grows by much: steps 0-3 clear the screen, step 4 draws the picture, steps 5-14
- * redraw 8 rows of static each.  The static never touches the picture's pixels or the pixel either side of them (that stays black,
- * so the picture reads), so nothing flickers; now and then the picture is drawn again over itself, in case a glitch marked it. */
-static uint16_t XD sv_i;                  /* the next run of the picture at or below the row being drawn */
-static uint8_t XD sv_y, sv_rounds;        /* that walk's row, and the rounds of static since the picture was drawn */
+/* The screensaver: the logo and name in dim green static, with a black outline, fading out into the static and back.  One small
+   job a step: a row band of static at a time, or the picture when its brightness changes. */
+#define SV_EDGE 3                          /* the outline's width, pixels */
+#define SV_BAND 4                          /* rows of static a step */
+static const CODE uint16_t sv_colors[8][2] = {          /* the picture's two colours at each brightness, 0 (gone) to 7 */
+    { 0x0000, 0x0000 }, { 0x1082, 0x0120 }, { 0x2965, 0x0240 }, { 0x39E7, 0x0360 },
+    { 0x528A, 0x0480 }, { 0x6B4D, 0x05A0 }, { 0x7BEF, 0x06C0 }, { 0x94B2, 0x07E0 },
+};
+static const CODE uint8_t sv_fade[32] = {               /* one cycle: bright, out, gone, back */
+    7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,  6, 5, 4, 3, 2, 1,  0, 0, 0, 0,  1, 2, 3, 4, 5, 6,
+};
+static uint16_t XD sv_i;                   /* the first run of the picture that can reach the row being drawn */
+static uint8_t XD sv_y, sv_row, sv_t, sv_lvl;           /* that walk's row; the next row; the fade's clock and brightness */
+static uint8_t XD sv_mask[LCD_PX_W];       /* a row: 0 static, 1 outline, 2 the picture (left as it is) */
 
-static void saver_static(uint8_t y) REENT /* one row of static, leaving out the picture's runs on it */
+static void saver_row_draw(uint8_t y) REENT
 {
-    static uint8_t XD x, ry, w, a, b;
-    x = 0;
-    while (sv_i + 1 < EUCFPV_BYTES) {
+    static uint16_t XD i;
+    static uint8_t XD x, a, w, ry, edge, kind;
+    edge = sv_lvl < 3 ? 0 : SV_EDGE;                    /* a faint picture has no outline */
+    for (x = 0; x < LCD_PX_W; x++) sv_mask[x] = 0;
+    while (sv_i + 1 < EUCFPV_BYTES) {                   /* drop the runs too far above to matter */
         ry = (uint8_t)(sv_y + (eucfpv_art[sv_i + 1] >> 6));
-        if (ry > y) break;
-        w = eucfpv_art[sv_i + 1] & 63;
-        if (w && ry == y) {
-            a = (uint8_t)(15 + (eucfpv_art[sv_i] & 127));          /* the picture is at x 16: one black pixel before the run */
-            b = (uint8_t)(a + w + 2);                              /* and one after it */
-            if (a > x) lcd_noise(x, y, (uint8_t)(a - x), 1, (uint16_t)(anim * 13u + y * 101u + x * 37u + 1u));
-            if (b > x) x = b;
-        }
+        if ((uint8_t)(ry + SV_EDGE) >= y) break;
         sv_y = ry; sv_i += 2;
     }
-    if (x < 160) lcd_noise(x, y, (uint8_t)(160 - x), 1, (uint16_t)(anim * 13u + y * 101u + x * 37u + 1u));
+    ry = sv_y;
+    for (i = sv_i; sv_lvl && i + 1 < EUCFPV_BYTES; i += 2) {
+        ry = (uint8_t)(ry + (eucfpv_art[i + 1] >> 6));
+        if (ry > (uint8_t)(y + edge)) break;
+        w = eucfpv_art[i + 1] & 63;
+        if (!w || (uint8_t)(ry + edge) < y) continue;
+        a = (uint8_t)(16 + (eucfpv_art[i] & 127));      /* the picture is at x 16 */
+        if (edge) for (x = (uint8_t)(a - edge); x < (uint8_t)(a + w + edge); x++) if (!sv_mask[x]) sv_mask[x] = 1;
+        if (ry == y) for (x = a; x < (uint8_t)(a + w); x++) sv_mask[x] = 2;
+    }
+    for (a = 0; a < LCD_PX_W; a = x) {
+        kind = sv_mask[a];
+        for (x = (uint8_t)(a + 1); x < LCD_PX_W && sv_mask[x] == kind; x++) ;
+        if (kind == 0) lcd_noise(a, y, (uint8_t)(x - a), 1, (uint16_t)(anim * 13u + y * 101u + a * 37u + 1u));
+        else if (kind == 1) lcd_fill(a, y, (uint8_t)(x - a), 1, 0x0000);
+    }
 }
 
 static void saver_step(void) REENT
 {
-    static uint8_t XD p, r;
-    p = saver_row;
-    if (p < 4) lcd_fill(0, (uint8_t)(p * 20), LCD_PX_W, 20, 0x0000);
-    else if (p == 4) picture(16, 8, eucfpv_art, EUCFPV_BYTES, eucfpv_colors);
-    else {
-        if (p == 5) { sv_i = 0; sv_y = 8; }                        /* from the top: the picture starts at row 8 */
-        p = (uint8_t)((p - 5) * 8);
-        for (r = 0; r < 8; r++) saver_static((uint8_t)(p + r));
+    static uint8_t XD r, lvl;
+    if (saver_row < 4) { lcd_fill(0, (uint8_t)(saver_row * 20), LCD_PX_W, 20, 0x0000); saver_row++; return; }
+    if (saver_row == 4) { saver_row = 5; sv_row = 0; sv_i = 0; sv_y = 8; sv_t = 0; sv_lvl = 0; }
+    lvl = sv_fade[sv_t >> 3];
+    sv_t++;
+    if (lvl != sv_lvl) {                                 /* a new brightness: the picture, and nothing else this step */
+        sv_lvl = lvl;
+        if (lvl) { picture(16, 8, eucfpv_art, EUCFPV_BYTES, sv_colors[lvl]); return; }
     }
-    if (++saver_row == 15) {
-        saver_row = 5;
-        if (++sv_rounds == 32) { sv_rounds = 0; saver_row = 4; }
-    }
+    lcd_green = 1;
+    for (r = 0; r < SV_BAND; r++) saver_row_draw((uint8_t)(sv_row + r));
+    lcd_green = 0;
+    sv_row = (uint8_t)(sv_row + SV_BAND);
+    if (sv_row >= LCD_PX_H) { sv_row = 0; sv_i = 0; sv_y = 8; }   /* from the top: the picture starts at row 8 */
 }
 
 void ui_main_step(const ui_state_t *s)
@@ -650,7 +670,7 @@ void ui_main_step(const ui_state_t *s)
         if (saver) ui_main_init();                    /* back to the charger screen, all of it repainted */
     }
     if (quiet_n >= SAVER_AFTER) {
-        if (!saver) { saver_row = 0; sv_rounds = 0; }
+        if (!saver) saver_row = 0;
         saver = 1;
         if ((anim & 7) == 0) saver_step();
         return;
