@@ -6,7 +6,7 @@ static uint16_t held[2];          /* ticks the button has been down */
 static uint16_t next[2];          /* ticks until its next repeat */
 static uint8_t  reps[2];          /* repeats sent for this press */
 static uint16_t both;             /* ticks both buttons have been down together (chord) */
-static uint8_t  chord, back_sent, style;
+static uint8_t  chord, back_sent, style, spent;
 
 static void put(uint8_t ev)
 {
@@ -19,10 +19,13 @@ void input_reset(void)
     uint8_t i;
     qh = qt = 0;
     for (i = 0; i < 2; i++) { held[i] = 0; reps[i] = 0; }
-    both = 0; chord = back_sent = style = 0;
+    both = 0; chord = back_sent = style = spent = 0;
 }
 
 void input_style(uint8_t s) { style = s; }
+
+/* The press now in progress is used up: nothing more comes from it, and what it queued is dropped. */
+void input_spend(void) { spent = 1; qh = qt; }
 
 static void one(uint8_t i, uint8_t now_down, uint8_t ev_tap, uint8_t ev_rep, uint8_t ev_long, uint16_t long_ticks)
 {
@@ -44,6 +47,10 @@ static void one(uint8_t i, uint8_t now_down, uint8_t ev_tap, uint8_t ev_rep, uin
 
 void input_tick(uint8_t b1_down, uint8_t b2_down)
 {
+    if (spent) {                                     /* until both buttons are up */
+        if (!b1_down && !b2_down) { spent = chord = back_sent = 0; both = 0; held[0] = held[1] = 0; reps[0] = reps[1] = 0; }
+        return;
+    }
     if (chord) {                                     /* both buttons own this press until both are released */
         if (b1_down && b2_down) {
             if (both < 0xFFFF) both++;

@@ -370,6 +370,7 @@ static void summary_part(uint8_t part)
 static void summary_open(uint8_t mode)
 {
     screen = SCR_SUMMARY; sum_mode = mode; sum_div = 0;
+    input_spend();                                   /* a button still held (the start) must not act on this screen */
     sum_frame = 0;
     if (!mode) summary_text();
 }
