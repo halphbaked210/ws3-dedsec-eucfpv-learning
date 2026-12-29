@@ -108,24 +108,6 @@ static void picture(uint8_t x0, uint8_t y0, const CODE uint8_t *art, uint16_t n,
     }
 }
 
-/* EUCFPV boot splash: the 128x64 picture centred on the 160x80 screen */
-static void rot_splash(void) REENT
-{
-    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    picture(16, 8, eucfpv_art, EUCFPV_BYTES, eucfpv_colors);
-}
-
-/* The picture is still: each frame only holds it on the screen for UI_SPLASH_MS. */
-void ui_splash_frame(uint8_t n) REENT
-{
-    (void)n;
-}
-
-void ui_splash(void)
-{
-    rot_splash();
-}
-
 /* The end of a run: static round a black panel with rounded corners; the drone and name at the left, the numbers at the right.
  * Drawn in UI_MSG_PARTS parts, one per control pass, like a message. */
 #define PN_X 8
@@ -357,7 +339,7 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
     box(e, bg);
     pad(t, 6);
     lcd_bold = 1;                                             /* the top row is printed bold */
-    put(e, box_x(e) + 16, UI_HDR_Y + 6, 1, col, bg, t);      /* small text after the label */
+    put(e, box_x(e) + 16, UI_HDR_Y + 2, 2, col, bg, t);      /* tall text after the label */
     lcd_bold = 0;
 }
 
@@ -369,7 +351,7 @@ static void header_icon(const ui_state_t *s, uint8_t e, uint16_t bg) REENT
     if (hdr_icon[e] == k) return;                    /* only when it changes: the control pass is the charger's clock */
     hdr_icon[e] = k;
     lcd_bold = 1;
-    lcd_text((uint8_t)(box_x(e) + 2), UI_HDR_Y + 6, LABEL[e], 1, 1, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
+    lcd_text((uint8_t)(box_x(e) + 2), UI_HDR_Y + 2, LABEL[e], 1, 2, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
     lcd_bold = 0;
 }
 
@@ -645,18 +627,53 @@ static void saver_step(void) REENT
 {
     static uint8_t XD r, lvl;
     if (saver_row < 4) { lcd_fill(0, (uint8_t)(saver_row * 20), LCD_PX_W, 20, 0x0000); saver_row++; return; }
-    if (saver_row == 4) { saver_row = 5; sv_row = 0; sv_i = 0; sv_y = 8; sv_t = 0; sv_lvl = 0; }
+    if (saver_row == 4) { saver_row = 5; sv_row = 0; sv_i = 0; sv_y = 0; sv_t = 0; sv_lvl = 0; }
     lvl = sv_fade[sv_t >> 3];
     sv_t++;
     if (lvl != sv_lvl) {                                 /* a new brightness: the picture, and nothing else this step */
         sv_lvl = lvl;
-        if (lvl) { picture(16, 8, eucfpv_art, EUCFPV_BYTES, sv_colors[lvl]); return; }
+        if (lvl) { picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[lvl]); return; }
     }
     lcd_green = 1;
     for (r = 0; r < SV_BAND; r++) saver_row_draw((uint8_t)(sv_row + r));
     lcd_green = 0;
     sv_row = (uint8_t)(sv_row + SV_BAND);
-    if (sv_row >= LCD_PX_H) { sv_row = 0; sv_i = 0; sv_y = 8; }   /* from the top: the picture starts at row 8 */
+    if (sv_row >= LCD_PX_H) { sv_row = 0; sv_i = 0; sv_y = 0; }   /* from the top */
+}
+
+/* The startup screen, matching the screensaver: green static, the logo fading in, holding, fading out.  The same row drawing;
+ * here each frame does a band of static and, when the brightness changes, the picture. */
+#define SP_BAND 16                         /* rows of static a frame */
+static void splash_rows(uint8_t rows) REENT
+{
+    static uint8_t XD r;
+    lcd_green = 1;
+    for (r = 0; r < rows; r++) {
+        saver_row_draw(sv_row);
+        if (++sv_row >= LCD_PX_H) { sv_row = 0; sv_i = 0; sv_y = 0; anim++; }
+    }
+    lcd_green = 0;
+}
+
+void ui_splash(void)
+{
+    sv_row = 0; sv_i = 0; sv_y = 0; sv_lvl = 0;
+    splash_rows(LCD_PX_H);                                  /* the whole screen static to begin with */
+}
+
+void ui_splash_frame(uint8_t n) REENT
+{
+    static uint8_t XD lvl;
+    if (n < 5) lvl = 0;
+    else if (n < 26) lvl = (uint8_t)((n - 5) / 3 + 1);      /* in: 1 to 7 */
+    else if (n < 80) lvl = 7;
+    else if (n < 94) lvl = (uint8_t)(6 - (n - 80) / 2);     /* out: 6 to 0 */
+    else lvl = 0;
+    if (lvl != sv_lvl) {
+        sv_lvl = lvl;
+        if (lvl) picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[lvl]);
+    }
+    splash_rows(SP_BAND);
 }
 
 void ui_main_step(const ui_state_t *s)

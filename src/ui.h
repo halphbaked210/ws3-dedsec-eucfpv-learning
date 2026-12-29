@@ -29,8 +29,8 @@ enum { UV_CURRENT = 0, UV_MAH, UV_ETA, UV_HEALTH };
 void ui_splash(void);
 /* The splash animation (ROT theme only; other themes draw nothing): call ui_splash, then frames 0..UI_SPLASH_FRAMES-1, one every
  * UI_SPLASH_MS.  Drawing a frame takes about 75 ms on the panel. */
-#define UI_SPLASH_FRAMES 83
-#define UI_SPLASH_MS     60
+#define UI_SPLASH_FRAMES 100
+#define UI_SPLASH_MS     40
 void ui_splash_frame(uint8_t n) REENT;
 /* full-screen message: the title (1x2, in the colour of role), a line under it (1x1) and up to two more lines (big 2x2, small 1x1); 0 = none */
 void ui_message(uint8_t role, const char *title, const char *line2, const char *big, const char *small);
