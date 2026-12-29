@@ -6,7 +6,7 @@
 #include "sup.h"
 #include "board.h"
 
-#define CFG_ADDR     0x0800
+#define CFG_ADDR     0x0600           /* the last sector of a 2 KB settings area (some units have only 2 KB) */
 #define CFG_LAYOUT   0xB6             /* change it whenever cfg_t or the page changes: an old page then loads the defaults (0xB5: check byte
                                          added; 0xB6: the theme byte became hv, ALLOW 4.35V) */
 
