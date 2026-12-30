@@ -10,11 +10,6 @@ void lcd_init(void);
 void lcd_wake(void);              /* sleep-out; the panel wants 5 ms before lcd_reconfig */
 void lcd_reconfig(void);          /* re-send the panel registers (not the picture); see lcd.c */
 void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color);
-/* The fill behind a working port: on screen rows from lcd_split_y down, whatever is drawn with the background lcd_split_from
- * gets a band colour instead: lcd_split_pal[0] for the 2 rows of the surface line, then one colour every 4 rows, lighter first. */
-#define LCD_BAND(d) ((d) < 2 ? 0 : (d) >= 12 ? 4 : (uint8_t)((uint8_t)((uint8_t)(d) >> 2) + 1))
-extern uint8_t XD lcd_split_y;
-extern uint16_t XD lcd_split_from, lcd_split_pal[5];
 extern uint8_t XD lcd_bold;       /* 1: each glyph is inked a pixel wider (into its spacing column), with a plain zero */
 extern uint8_t XD lcd_green;      /* 1: lcd_noise draws its static dim green */
 /* sx, sy: integer stretch of the 6x8 cell.  Characters outside the font draw as space. */
