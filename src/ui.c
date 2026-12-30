@@ -613,7 +613,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             static const CODE uint8_t BREATH[8] = { 0, 1, 2, 3, 3, 2, 1, 0 };
             static uint8_t XD c;
             c = fill_lvl[p] == FILL_NEW || fill_lvl[p] < 6 ? 0 : fill_lvl[p] == 6 ? 4 : 8;
-            c += st == PS_REST ? 3 : BREATH[(uint8_t)(anim >> 5) & 7];
+            c += st == PS_REST ? 3 : BREATH[(uint8_t)(anim >> 6) & 7];
             fg = PAL[c];
         }
         if (st == PS_FAULT) fg = s->blink ? UI_C_NOENTRY : bg;  /* errors blink */
