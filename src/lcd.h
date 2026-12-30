@@ -10,6 +10,11 @@ void lcd_init(void);
 void lcd_wake(void);              /* sleep-out; the panel wants 5 ms before lcd_reconfig */
 void lcd_reconfig(void);          /* re-send the panel registers (not the picture); see lcd.c */
 void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color);
+/* The fill behind a working port, with a wavy top.  Wherever something is drawn or filled with the background lcd_split_from
+ * (0 = off), pixels under the wave are lcd_split_to, the wave's own line lcd_split_edge.  lcd_split_y: the wave's middle row
+ * (255 = no fill), lcd_split_x and lcd_split_top: the box's left column and top row. */
+extern uint8_t XD lcd_split_y, lcd_split_x, lcd_split_top;
+extern uint16_t XD lcd_split_from, lcd_split_to, lcd_split_edge;
 extern uint8_t XD lcd_bold;       /* 1: each glyph is inked a pixel wider (into its spacing column), with a plain zero */
 extern uint8_t XD lcd_green;      /* 1: lcd_noise draws its static dim green */
 /* sx, sy: integer stretch of the 6x8 cell.  Characters outside the font draw as space. */
