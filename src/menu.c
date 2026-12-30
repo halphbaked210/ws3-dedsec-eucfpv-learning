@@ -26,7 +26,12 @@ static uint8_t is_locked(uint8_t it) { return running && (it == IT_VOLT || it ==
 void menu_open(uint8_t run) { level = cat = cursor = 0; editing = 0; running = run; }
 uint8_t menu_editing(void) { return editing; }
 
-static uint8_t count(void) { return level ? (uint8_t)(CAT_FIRST[cat + 1] - CAT_FIRST[cat]) : NCATS; }
+#ifdef NO_DIAG
+#define NTOP CAT_DIAG                                   /* built without the diagnostics pages: no entry for them */
+#else
+#define NTOP NCATS
+#endif
+static uint8_t count(void) { return level ? (uint8_t)(CAT_FIRST[cat + 1] - CAT_FIRST[cat]) : NTOP; }
 static uint8_t item(void) { return (uint8_t)(CAT_FIRST[cat] + cursor); }
 
 /* a run started while a locked item (the voltage, ...) is being edited: the edit is undone, so the value cannot be changed mid-run */

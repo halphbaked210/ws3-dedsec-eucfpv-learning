@@ -177,11 +177,13 @@ void app_boot(void)
     uint8_t n;
 
     cfg_load();                                      /* flash reads are safe before anything is powered */
+#ifndef NO_DIAG
     dbg_view.reset_why = hal_reset_why();
     dbg_view.chip_id = hal_chip_byte(31) == 0x5A && hal_chip_byte(25) == 0x00;     /* the CHIPID block (hal.h), for page 1 */
     dbg_view.chip_bgv = ((uint16_t)hal_chip_byte(7) << 8) | hal_chip_byte(8);
     dbg_view.chip_ram_bgv = hal_ram_bgv();           /* version A: the loader's copy in RAM (hal.h), shown only */
     dbg_view.chip_date[0] = hal_chip_byte(27); dbg_view.chip_date[1] = hal_chip_byte(28); dbg_view.chip_date[2] = hal_chip_byte(29);
+#endif
     apply_limits();
     input_reset(); buzz_reset(); buzz_enable(settings.sound);
 
@@ -316,9 +318,13 @@ static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
     else if (a) buzz_play(PAT_KEY);
 }
 
+#ifdef NO_DIAG
+static void menu_key(uint8_t ev)  { mode_result(menu_event(ev), 0, menu_leave); }
+#else
 static void diag_open(void) { show(1); }
 
 static void menu_key(uint8_t ev)  { mode_result(menu_event(ev), diag_open, menu_leave); }
+#endif
 
 /* the port settings mode on the main screen: drawn over it, saved when it closes */
 static void ports_enter(void) { portset_open(run); screen = SCR_PORTS; ui_main_init(); }
@@ -405,12 +411,14 @@ static void handle_buttons(void)
         if (screen == SCR_MENU) { menu_key(ev); continue; }
         if (screen == SCR_PORTS) { ports_key(ev); continue; }
         if (screen == SCR_SUMMARY) { summary_key(ev); continue; }
+#ifndef NO_DIAG
         if (screen) {                                    /* diagnostics: right = next page, left = previous, BACK = the menu */
             if (ev == EV_B2) show((uint8_t)(screen % DBG_PAGES + 1));
             else if (ev == EV_B1) show((uint8_t)(screen == 1 ? DBG_PAGES : screen - 1));
             else if (ev == EV_BACK) { show(SCR_MENU); buzz_play(PAT_KEY); }
             continue;
         }
+#endif
         if (cond) {                                      /* a condition is on the screen: the menu is the way out (DISABLE USB POWER) */
             if (ev == EV_OK) { menu_enter(); buzz_play(PAT_KEY); }
             else if (ev == EV_B1_LONG && run) { stop_run(STOP_USER); buzz_play(PAT_KEY); }   /* a stop is never lost behind a condition */
@@ -629,6 +637,7 @@ void app_pass(void)
         if (ui.set[k] != PV_AUTO) ui.mixed = 1;
     }
     if (screen == SCR_SUMMARY && cond) summary_close();         /* a supply condition takes the screen */
+#ifndef NO_DIAG
     if (screen && screen != SCR_MENU && screen != SCR_PORTS && screen != SCR_SUMMARY) {
         uint8_t n;
         dbg_view.ms = hal_ms();
@@ -644,7 +653,9 @@ void app_pass(void)
         ui_text_row(text_row, dbg_text(screen, text_row), text_row == 0 ? th(R_INFO) : th(R_TEXT));       /* one row per pass */
         if (++text_row == DBG_ROWS) text_row = 0;
         msg_code = 0;
-    } else if (screen == SCR_MENU) {
+    } else
+#endif
+    if (screen == SCR_MENU) {
         static const char * XD t;
         t = menu_text(text_row);
         ui_text_row(text_row, t, t[0] == '>' ? th(R_GOOD) : t[0] == '*' ? th(R_WARN) : text_row == 0 ? th(R_INFO) : text_row == MENU_ROWS - 1 ? th(R_DIM) : th(R_TEXT));

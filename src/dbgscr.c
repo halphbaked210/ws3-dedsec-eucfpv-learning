@@ -6,6 +6,8 @@
 #include "sup.h"
 #include "ports.h"
 
+/* NO_DIAG (Makefile): the charger is built without the diagnostics pages, to make room; the tests still build them. */
+#ifndef NO_DIAG
 static const char *state_name(uint8_t s)
 {
     switch (s) {
@@ -14,11 +16,14 @@ static const char *state_name(uint8_t s)
     }
 }
 
+#endif
+
 uint16_t dbg_vcc_mv(uint16_t bandgap)
 {
     return bandgap ? (uint16_t)((1190UL * 4096UL + bandgap / 2) / bandgap) : 0;
 }
 
+#ifndef NO_DIAG
 dbg_view_t XD dbg_view;
 static char XD rowbuf[DBG_COLS + 1];
 
@@ -120,3 +125,4 @@ const char *dbg_text(uint8_t page, uint8_t row)
     }
     return rb_end();
 }
+#endif
