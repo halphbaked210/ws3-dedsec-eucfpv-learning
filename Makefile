@@ -9,6 +9,9 @@ SRCS    = src/main.c src/hal.c src/adc.c src/cal.c src/ctl.c src/fmt.c src/lcd.c
 # (a power-path port on this board) as the high address byte.
 BUILD  ?= build
 CFLAGS  = -I$(BUILD) -mmcs51 --model-large --code-loc 0x0000 --xram-loc 0x0000 --xram-size 8192 --iram-size 256 --Werror
+# the charger's build leaves out the diagnostics pages: the program did not fit with them.  Delete this line to get them back
+# (something else then has to go).
+CFLAGS += -DNO_DIAG
 HOSTCC ?= gcc
 # the chip's settings (EEPROM) area starts here: 3 KB at the top of the 64 KB flash, as set in the WhoopStor V3's chip options
 # (read with the installer's "Check the unit").  An image that reaches it is refused here, and by the installer.
@@ -43,6 +46,7 @@ src/font.c src/font_rot.c: tools/font5x7.txt tools/font_rot.txt tools/gen_font.p
 
 # main.rel must come first: it carries the reset vector area
 $(BUILD)/fw.bin: $(RELS)
+	@echo "::notice title=Reminder::The DIAGNOSTICS menu was removed on Dec 29 2026 to make the firmware fit. To bring it back, delete the NO_DIAG line in Makefile."
 	$(SDCC) $(CFLAGS) $(RELS) -o $(BUILD)/fw.ihx
 	@awk '$$3 == "l_XINIT" && $$2 != "00000000" { print "error: initialised XRAM variable (README build rule 1)"; exit 1 }' $(BUILD)/fw.map
 	makebin -p -s 65536 $(BUILD)/fw.ihx $(BUILD)/fw.bin   # the flash is 64 KB; makebin defaults to 32 KB
