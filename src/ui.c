@@ -19,6 +19,7 @@ uint8_t XD lcd_bold;                     /* set: lcd_text prints bold (lcd.h) */
 uint8_t XD lcd_split_y;                  /* lcd.h: the fill behind a working port */
 uint16_t XD lcd_split_from, lcd_split_to;
 static uint8_t XD fill_lvl[NPORTS];      /* 0..7: how far up its box is filled, 4 pixels a step */
+static uint8_t XD fill_hold[NPORTS], fill_seen[NPORTS];   /* how long a different level has been read (fill_step) */
 uint8_t XD lcd_green;                    /* set: lcd_noise draws dim green static (lcd.h) */
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
@@ -42,7 +43,7 @@ static uint8_t XD badge_k[NPORTS];               /* ROT: the port number's colou
 static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at its last visit */
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
-#define UI_C_FILL    0x0240                      /* the fill rising behind a working port */
+#define UI_C_FILL    0x0400                      /* the fill rising behind a working port */
 #define UI_C_BOLT    0xFAC0                      /* the charging bolt: red-orange */
 #define UI_C_ERRBG   0x4800                      /* a faulted port's field: dark red */
 #define UI_C_NOENTRY 0xF800                      /* its do-not-enter sign: red, with a white bar */
@@ -290,9 +291,11 @@ static void box_draw(uint8_t b, uint16_t bg)
         return;
     }
     p = b - 3; x = box_x(p % 3); y = cell_y(p);
-    lcd_fill(x, y, UI_BOX_W, UI_CELL_H, bg);
     split(p);
-    if (bg == UI_C_WORK && lcd_split_y != 255) lcd_fill(x, lcd_split_y, UI_BOX_W, (uint8_t)(y + UI_CELL_H - lcd_split_y), UI_C_FILL);
+    /* the box in two parts, not painted over: a repaint holds up the next safety check, so no pixel is sent twice */
+    k = bg == UI_C_WORK && lcd_split_y != 255 ? (uint8_t)(lcd_split_y - y) : UI_CELL_H;
+    if (k) lcd_fill(x, y, UI_BOX_W, k, bg);
+    if (k < UI_CELL_H) lcd_fill(x, (uint8_t)(y + k), UI_BOX_W, (uint8_t)(UI_CELL_H - k), UI_C_FILL);
     for (k = 0; k < 3; k++) shown[3 + p * 3 + k][0] = 0;
     badge(p, badge_k[p] == 0xFF ? BK_CELL : badge_k[p]);
 }
@@ -331,8 +334,10 @@ static uint16_t status_color(uint8_t state)
     }
 }
 
-/* How full port p's box should be, from its voltage: nothing at 0.9 V under the target, the whole box at it.  It only rises
- * while charging and only falls while draining, so a reading that wavers does not repaint the box. */
+/* How full port p's box should be, from its voltage: nothing at 0.9 V under the target, the whole box at it.  It follows the
+ * voltage both ways, but a new level has to last about 5 s first (a momentary reading is ignored), and it takes 60 mV under
+ * a step to go back down, so a reading that wavers does not repaint the box. */
+#define FILL_HOLD 10                                 /* changes of s->blink, one each half second */
 static void fill_step(const ui_state_t *s, uint8_t p) REENT
 {
     static uint16_t XD v, low;
@@ -340,10 +345,22 @@ static void fill_step(const ui_state_t *s, uint8_t p) REENT
     v = cal_port_mv(s->v[p]); low = (uint16_t)(cal_port_mv(s->tgt) - 900);
     n = 0;
     while (n < 7 && v >= (uint16_t)(low + 129)) { low += 129; n++; }
-    if (s->state[p] == PS_BLEED ? (!fill_lvl[p] || n < fill_lvl[p]) : n > fill_lvl[p]) {
-        fill_lvl[p] = n;
-        box_bg[3 + p] ^= 1;                          /* repaint the box */
-    }
+    if (n < fill_lvl[p] && n < 7 && (uint16_t)(v + 60) >= (uint16_t)(low + 129)) n++;
+    if (n == fill_lvl[p]) { fill_hold[p] = 0; return; }
+    if (s->blink == fill_seen[p]) return;
+    fill_seen[p] = s->blink;
+    if (++fill_hold[p] < FILL_HOLD) return;
+    fill_hold[p] = 0;
+    /* only the strip that changes is painted (a whole box would hold up the next safety check), then what is on it again */
+    low = fill_lvl[p];
+    if (n > low)
+        lcd_fill(box_x(p % 3), (uint8_t)(cell_y(p) + UI_CELL_H - n * 4), UI_BOX_W, (uint8_t)((n - low) * 4), UI_C_FILL);
+    else
+        lcd_fill(box_x(p % 3), (uint8_t)(cell_y(p) + UI_CELL_H - low * 4), UI_BOX_W, (uint8_t)((low - n) * 4), UI_C_WORK);
+    fill_lvl[p] = n;
+    for (n = 0; n < 3; n++) shown[3 + p * 3 + n][0] = 0;
+    split(p);
+    badge(p, badge_k[p] == 0xFF ? BK_CELL : badge_k[p]);
 }
 
 static const CODE uint8_t small_v[7] = { 0x88, 0x88, 0x88, 0x50, 0x50, 0x20, 0x20 };
@@ -530,7 +547,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             return;
         }
     }
-    if (tint != 2) fill_lvl[p] = 0;
+    if (tint != 2) fill_lvl[p] = fill_hold[p] = 0;
     else if (part == 0) fill_step(s, p);
     split(p);
     box(3 + p, bg);
