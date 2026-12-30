@@ -178,6 +178,14 @@ void lcd_reconfig(void)
     CS = 0; cmd(0x29); CS = 1;
 }
 
+void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
+{
+    uint16_t n = (uint16_t)w * h;
+    uint8_t hi = color >> 8, lo = color & 0xFF;
+    window(x, y, w, h);
+    while (n--) { tx(hi); tx(lo); }
+    CS = 1;
+}
 
 /* The font and the poke pattern of the text being drawn: set on entry from the theme (ROT: its font, and 2x2 text inked as a checkerboard,
  * LCD_POKE).  Globals in external RAM, not locals: the stock routine keeps its stack and direct-RAM use, ROT included. */
@@ -200,52 +208,16 @@ static void glyph(uint8_t c) REENT
 }
 
 static uint8_t XD lcd_bh, lcd_bl;                /* the background of the row being sent */
-static uint8_t XD lcd_band, lcd_row;             /* 1: this row crosses the wave, so it is worked out column by column */
-static const __code signed char WAVE[52] = {
-    0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1
-};
-static void row_bg(uint8_t y, uint16_t bg)      /* not REENT, like bg_at: no deeper on the stack than tx */
+static void row_bg(uint8_t y, uint16_t bg) REENT
 {
-    lcd_band = 0;
-    if (lcd_split_from && bg == lcd_split_from && lcd_split_y != 255) {
-        if (y > (uint8_t)(lcd_split_y + 2)) bg = lcd_split_to;
-        else if ((uint8_t)(y + 2) >= lcd_split_y) { lcd_band = 1; lcd_row = y; }
-    }
+    if (y >= lcd_split_y && bg == lcd_split_from) bg = lcd_split_pal[LCD_BAND(y - lcd_split_y)];
     lcd_bh = bg >> 8; lcd_bl = bg & 0xFF;
-}
-
-/* the background of the current row in column x (it calls nothing, to keep the stack shallow) */
-static uint16_t bg_at(uint8_t x)
-{
-    static uint8_t XD i, t;
-    if (!lcd_band) return (uint16_t)(((uint16_t)lcd_bh << 8) | lcd_bl);
-    i = (uint8_t)(x - lcd_split_x);
-    t = (uint8_t)(lcd_split_y + (i < 52 ? WAVE[i] : 0));
-    if (t < lcd_split_top) t = lcd_split_top;
-    return lcd_row < t ? lcd_split_from : lcd_row == t ? lcd_split_edge : lcd_split_to;
-}
-
-void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
-{
-    uint16_t n = (uint16_t)w * h;
-    uint8_t hi = color >> 8, lo = color & 0xFF, r, i;
-    static uint16_t XD px;
-    window(x, y, w, h);
-    if (lcd_split_from && color == lcd_split_from)
-        for (r = 0; r < h; r++) {
-            row_bg((uint8_t)(y + r), color);
-            for (i = 0; i < w; i++) { px = bg_at((uint8_t)(x + i)); tx(px >> 8); tx(px & 0xFF); }
-        }
-    else
-        while (n--) { tx(hi); tx(lo); }
-    CS = 1;
 }
 
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg)
 {
     uint8_t c, r, i, j, k, rows = FONT_H_PX * sy, cols = FONT_W * sx;
     uint8_t fh = fg >> 8, fl = fg & 0xFF;
-    static uint16_t XD px;
 
     lcd_font = font_rot; lcd_poke = sx > 1 && sy > 1;   /* one look: the ROT font, big text poked (dotted) */
     for (; *s; s++, x += cols) {
@@ -262,7 +234,7 @@ void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint1
             for (i = 0; i < 6; i++) {
                 uint8_t on = k < 7 && ((col[i] >> k) & 1);
                 for (j = 0; j < sx; j++) {
-                    if (on && (j & lcd_mask) == lcd_par) { tx(fh); tx(fl); } else { px = bg_at((uint8_t)(x + i * sx + j)); tx(px >> 8); tx(px & 0xFF); }
+                    if (on && (j & lcd_mask) == lcd_par) { tx(fh); tx(fl); } else { tx(lcd_bh); tx(lcd_bl); }
                 }
             }
         }
@@ -282,12 +254,11 @@ void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *
 {
     uint8_t i, j, stride = (w + 7) >> 3;
     uint8_t fh = fg >> 8, fl = fg & 0xFF;
-    static uint16_t XD px;
     window(x, y, w, h);
     for (j = 0; j < h; j++, bits += stride) {
         row_bg((uint8_t)(y + j), bg);
         for (i = 0; i < w; i++) {
-            if (bits[i >> 3] & (0x80 >> (i & 7))) { tx(fh); tx(fl); } else { px = bg_at((uint8_t)(x + i)); tx(px >> 8); tx(px & 0xFF); }
+            if (bits[i >> 3] & (0x80 >> (i & 7))) { tx(fh); tx(fl); } else { tx(lcd_bh); tx(lcd_bl); }
         }
     }
     CS = 1;
@@ -305,7 +276,7 @@ void lcd_sprite2(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t 
             u = (uint8_t)(i - ox);
             if (u < 14 && v < 14 && (bits[v >> 1] & (0x80 >> (u >> 1)))) c = fg;
             else if (seed) { s = LCD_LFSR(s); c = LCD_STATIC(s); }
-            else c = bg_at((uint8_t)(x + i));
+            else c = ((uint16_t)lcd_bh << 8) | lcd_bl;
             tx(c >> 8); tx(c & 0xFF);
         }
     }

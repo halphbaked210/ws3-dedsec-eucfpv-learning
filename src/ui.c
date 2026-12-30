@@ -17,8 +17,7 @@
 
 uint8_t XD lcd_bold;                     /* set: lcd_text prints bold (lcd.h) */
 uint8_t XD lcd_split_y;                  /* lcd.h: the fill behind a working port */
-uint8_t XD lcd_split_x, lcd_split_top;
-uint16_t XD lcd_split_from, lcd_split_to, lcd_split_edge;
+uint16_t XD lcd_split_from, lcd_split_pal[5];
 #define FILL_NEW     0xFF                        /* fill_lvl: not read yet */
 static uint8_t XD paint_row[NPORTS];     /* a box whose fill moved is repainted from this row (+ 1), a few rows a visit; 0 = done */
 static uint8_t XD fill_lvl[NPORTS];      /* 0..7: how far up its box is filled, 4 pixels a step */
@@ -264,14 +263,28 @@ static uint8_t changed(uint8_t e, uint16_t c)
 /* from here on, what port p draws on the working colour sits on the fill below the fill's height */
 static void split(uint8_t p) REENT
 {
-    static uint8_t XD n, k;
-    static const CODE uint16_t FILL[3] = { 0x70A0, 0x6A80, 0x0B41 };      /* red, amber, green: dark, so the numbers read */
-    static const CODE uint16_t EDGE[3] = { 0xA900, 0x9BA0, 0x14C1 };      /* the wave's line */
+    /* red, amber, green by level: the surface line, then the bands from light to dark */
+    static const CODE uint16_t PAL[15] = {
+        0xF180, 0xA100, 0x78E0, 0x58E0, 0x38E0,
+        0xDD40, 0x9380, 0x72E0, 0x5260, 0x31C0,
+        0x1EC2, 0x1481, 0x13A1, 0x0AE1, 0x0220 };
+    static uint8_t XD n, k, i;
     n = fill_lvl[p] == FILL_NEW ? 0 : fill_lvl[p];
-    k = n < 3 ? 0 : n < 5 ? 1 : 2;
-    lcd_split_from = UI_C_WORK; lcd_split_to = FILL[k]; lcd_split_edge = EDGE[k];
-    lcd_split_x = box_x(p % 3); lcd_split_top = cell_y(p);
+    k = n < 3 ? 0 : n < 5 ? 5 : 10;
+    for (i = 0; i < 5; i++) lcd_split_pal[i] = PAL[(uint8_t)(k + i)];
+    lcd_split_from = UI_C_WORK;
     lcd_split_y = n ? (uint8_t)(cell_y(p) + UI_CELL_H - n * 4) : 255;
+}
+
+/* rows r to end - 1 of port p's box: the field, and the fade from the fill's height down (split(p) first) */
+static void fill_rows(uint8_t p, uint8_t r, uint8_t end) REENT
+{
+    static uint8_t XD x, y;
+    x = box_x(p % 3);
+    for (; r < end; r++) {
+        y = (uint8_t)(cell_y(p) + r);
+        lcd_fill(x, y, UI_BOX_W, 1, y >= lcd_split_y ? lcd_split_pal[LCD_BAND(y - lcd_split_y)] : UI_C_WORK);
+    }
 }
 
 /* port p's number: white in a black dot, on whatever colour the cell is */
@@ -301,7 +314,10 @@ static void box_draw(uint8_t b, uint16_t bg)
     p = b - 3; x = box_x(p % 3); y = cell_y(p);
     split(p);
     paint_row[p] = 0;
-        lcd_fill(x, y, UI_BOX_W, UI_CELL_H, bg);             /* in the working colour, lcd_fill draws the wave */
+    /* no pixel is painted twice: a repaint holds up the next safety check */
+    k = bg == UI_C_WORK && lcd_split_y != 255 ? (uint8_t)(lcd_split_y - y) : UI_CELL_H;
+    if (k) lcd_fill(x, y, UI_BOX_W, k, bg);
+    fill_rows(p, k, UI_CELL_H);
     for (k = 0; k < 3; k++) shown[3 + p * 3 + k][0] = 0;
     badge(p, badge_k[p] == 0xFF ? BK_CELL : badge_k[p]);
 }
@@ -363,8 +379,7 @@ static void fill_step(const ui_state_t *s, uint8_t p) REENT
     /* repaint from the higher of the old and new heights down, a few rows a visit (fill_paint) */
     low = fill_lvl[p] > n ? fill_lvl[p] : n;
     fill_lvl[p] = n;
-    n = (uint8_t)low * 4 + 2;                                  /* the wave reaches 2 rows above its middle */
-    paint_row[p] = (uint8_t)(n >= UI_CELL_H ? 1 : UI_CELL_H + 1 - n);   /* first row + 1 */
+    paint_row[p] = (uint8_t)(UI_CELL_H + 1 - (uint8_t)low * 4);   /* first row + 1: a full box starts at row 0 */
 }
 
 static void fill_paint(uint8_t p) REENT
@@ -373,7 +388,7 @@ static void fill_paint(uint8_t p) REENT
     r = (uint8_t)(paint_row[p] - 1);
     end = r + 7 < UI_CELL_H ? (uint8_t)(r + 7) : UI_CELL_H;
     split(p);
-    lcd_fill(box_x(p % 3), (uint8_t)(cell_y(p) + r), UI_BOX_W, (uint8_t)(end - r), UI_C_WORK);
+    fill_rows(p, r, end);
     paint_row[p] = (uint8_t)(end + 1);
     if (end < UI_CELL_H) return;
     paint_row[p] = 0;                                /* done: what is on the box again */
