@@ -40,7 +40,7 @@
 #define UI_C_FULL       0xFFFF   /* the cell of a full port, and the text and dot on it */
 #define UI_C_FULLTX     0xFFFF
 #define UI_C_NEON       0x3FE2   /* ROT: the SYMBIOZE wordmark and the skulls' eyes, neon green (#39FF14) */
-#define UI_C_WORK       0x00A0   /* field of a port charging or discharging */
+#define UI_C_WORK       0x0060   /* field of a port charging or discharging */
 #define UI_C_DONE       0x07E0   /* field of a finished port */
 #define UI_C_ERR        0xFD20   /* field of a port in fault: orange, so it is not mistaken for charging */
 #define UI_C_BLOOD      0x3000   /* ROT: the cell of a port in fault */
