@@ -610,10 +610,11 @@ static void element(const ui_state_t *s, uint8_t e) REENT
                 0x71C0, 0xA200, 0xD260, 0xFAC0,
                 0x7360, 0xA460, 0xD580, 0xFE80,
                 0x1C21, 0x2561, 0x2EA2, 0x3FE2 };
-            static const CODE uint8_t BREATH[12] = { 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 1, 1 };
+            /* one breath, 3.2 s (a step is 32 passes of 4.5 ms): fully lit for 14 of the 22 steps, then a short dip */
+            static const CODE uint8_t BREATH[22] = { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 1, 1, 0, 0, 1, 1, 2 };
             static uint8_t XD c;
             c = fill_lvl[p] == FILL_NEW || fill_lvl[p] < 6 ? 0 : fill_lvl[p] == 6 ? 4 : 8;
-            c += st == PS_REST ? 3 : BREATH[(uint8_t)((uint8_t)(anim >> 5) % 12u)];
+            c += st == PS_REST ? 3 : BREATH[(uint8_t)((uint8_t)(anim >> 5) % 22u)];
             fg = PAL[c];
         }
         if (st == PS_FAULT) fg = s->blink ? UI_C_NOENTRY : bg;  /* errors blink */
