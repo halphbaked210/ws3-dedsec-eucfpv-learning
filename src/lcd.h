@@ -10,6 +10,10 @@ void lcd_init(void);
 void lcd_wake(void);              /* sleep-out; the panel wants 5 ms before lcd_reconfig */
 void lcd_reconfig(void);          /* re-send the panel registers (not the picture); see lcd.c */
 void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color);
+/* The fill behind a charging port: on screen rows from lcd_split_y down, a glyph or picture drawn with the background
+ * lcd_split_from gets lcd_split_to instead. */
+extern uint8_t XD lcd_split_y;
+extern uint16_t XD lcd_split_from, lcd_split_to;
 extern uint8_t XD lcd_bold;       /* 1: each glyph is inked a pixel wider (into its spacing column), with a plain zero */
 extern uint8_t XD lcd_green;      /* 1: lcd_noise draws its static dim green */
 /* sx, sy: integer stretch of the 6x8 cell.  Characters outside the font draw as space. */

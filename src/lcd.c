@@ -207,10 +207,17 @@ static void glyph(uint8_t c) REENT
     }
 }
 
+static uint8_t XD lcd_bh, lcd_bl;                /* the background of the row being sent */
+static void row_bg(uint8_t y, uint16_t bg) REENT
+{
+    if (y >= lcd_split_y && bg == lcd_split_from) bg = lcd_split_to;
+    lcd_bh = bg >> 8; lcd_bl = bg & 0xFF;
+}
+
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg)
 {
     uint8_t c, r, i, j, k, rows = FONT_H_PX * sy, cols = FONT_W * sx;
-    uint8_t fh = fg >> 8, fl = fg & 0xFF, bh = bg >> 8, bl = bg & 0xFF;
+    uint8_t fh = fg >> 8, fl = fg & 0xFF;
 
     lcd_font = font_rot; lcd_poke = sx > 1 && sy > 1;   /* one look: the ROT font, big text poked (dotted) */
     for (; *s; s++, x += cols) {
@@ -221,12 +228,13 @@ void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint1
         window(x, y, cols, rows);
         for (r = 0; r < rows; r++) {
             k = r / sy;
+            row_bg((uint8_t)(y + r), bg);
             lcd_mask = lcd_poke;                             /* poked: the inked columns alternate row by row (checkerboard) */
             lcd_par = lcd_poke & (uint8_t)(r - k * sy);
             for (i = 0; i < 6; i++) {
                 uint8_t on = k < 7 && ((col[i] >> k) & 1);
                 for (j = 0; j < sx; j++) {
-                    if (on && (j & lcd_mask) == lcd_par) { tx(fh); tx(fl); } else { tx(bh); tx(bl); }
+                    if (on && (j & lcd_mask) == lcd_par) { tx(fh); tx(fl); } else { tx(lcd_bh); tx(lcd_bl); }
                 }
             }
         }
@@ -245,12 +253,14 @@ void lcd_noise(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t seed) REENT
 void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t *bits, uint16_t fg, uint16_t bg) REENT
 {
     uint8_t i, j, stride = (w + 7) >> 3;
-    uint8_t fh = fg >> 8, fl = fg & 0xFF, bh = bg >> 8, bl = bg & 0xFF;
+    uint8_t fh = fg >> 8, fl = fg & 0xFF;
     window(x, y, w, h);
-    for (j = 0; j < h; j++, bits += stride)
+    for (j = 0; j < h; j++, bits += stride) {
+        row_bg((uint8_t)(y + j), bg);
         for (i = 0; i < w; i++) {
-            if (bits[i >> 3] & (0x80 >> (i & 7))) { tx(fh); tx(fl); } else { tx(bh); tx(bl); }
+            if (bits[i >> 3] & (0x80 >> (i & 7))) { tx(fh); tx(fl); } else { tx(lcd_bh); tx(lcd_bl); }
         }
+    }
     CS = 1;
 }
 
@@ -261,11 +271,12 @@ void lcd_sprite2(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const CODE uint8_t 
     window(x, y, w, h);
     for (j = 0; j < h; j++) {
         v = (uint8_t)(j - oy);
+        row_bg((uint8_t)(y + j), bg);
         for (i = 0; i < w; i++) {
             u = (uint8_t)(i - ox);
             if (u < 14 && v < 14 && (bits[v >> 1] & (0x80 >> (u >> 1)))) c = fg;
             else if (seed) { s = LCD_LFSR(s); c = LCD_STATIC(s); }
-            else c = bg;
+            else c = ((uint16_t)lcd_bh << 8) | lcd_bl;
             tx(c >> 8); tx(c & 0xFF);
         }
     }

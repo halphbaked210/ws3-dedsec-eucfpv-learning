@@ -16,6 +16,9 @@
 #include "bolt.h"
 
 uint8_t XD lcd_bold;                     /* set: lcd_text prints bold (lcd.h) */
+uint8_t XD lcd_split_y;                  /* lcd.h: the fill behind a working port */
+uint16_t XD lcd_split_from, lcd_split_to;
+static uint8_t XD fill_lvl[NPORTS];      /* 0..7: how far up its box is filled, 4 pixels a step */
 uint8_t XD lcd_green;                    /* set: lcd_noise draws dim green static (lcd.h) */
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
@@ -39,7 +42,10 @@ static uint8_t XD badge_k[NPORTS];               /* ROT: the port number's colou
 static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at its last visit */
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
-#define UI_C_BOLT    0xBFE0                      /* the charging bolt: yellow-green (#beff00) */
+#define UI_C_FILL    0x0240                      /* the fill rising behind a working port */
+#define UI_C_BOLT    0xFAC0                      /* the charging bolt: red-orange */
+#define UI_C_ERRBG   0x4800                      /* a faulted port's field: dark red */
+#define UI_C_NOENTRY 0xF800                      /* its do-not-enter sign: red, with a white bar */
 #define UI_C_DRAIN   0xFF20                      /* the DRAIN / STORE word: yellow (#ffe600) */
 #define UI_C_LOGOTX  0x2E62                      /* the small name on the end screen, a little darker than the neon (#2dcd10) */
 #define UI_C_BONE    0xFFFF                      /* ROT: the input skull (#e8dcc8) */
@@ -252,6 +258,13 @@ static uint8_t changed(uint8_t e, uint16_t c)
     return 1;
 }
 
+/* from here on, what port p draws on the working colour sits on the fill below the fill's height */
+static void split(uint8_t p) REENT
+{
+    lcd_split_from = UI_C_WORK; lcd_split_to = UI_C_FILL;
+    lcd_split_y = fill_lvl[p] ? (uint8_t)(cell_y(p) + UI_CELL_H - fill_lvl[p] * 4) : 255;
+}
+
 /* port p's number: white in a black dot, on whatever colour the cell is */
 static void badge(uint8_t p, uint8_t k)
 {
@@ -278,6 +291,8 @@ static void box_draw(uint8_t b, uint16_t bg)
     }
     p = b - 3; x = box_x(p % 3); y = cell_y(p);
     lcd_fill(x, y, UI_BOX_W, UI_CELL_H, bg);
+    split(p);
+    if (bg == UI_C_WORK && lcd_split_y != 255) lcd_fill(x, lcd_split_y, UI_BOX_W, (uint8_t)(y + UI_CELL_H - lcd_split_y), UI_C_FILL);
     for (k = 0; k < 3; k++) shown[3 + p * 3 + k][0] = 0;
     badge(p, badge_k[p] == 0xFF ? BK_CELL : badge_k[p]);
 }
@@ -316,8 +331,26 @@ static uint16_t status_color(uint8_t state)
     }
 }
 
+/* How full port p's box should be, from its voltage: nothing at 0.9 V under the target, the whole box at it.  It only rises
+ * while charging and only falls while draining, so a reading that wavers does not repaint the box. */
+static void fill_step(const ui_state_t *s, uint8_t p) REENT
+{
+    static uint16_t XD v, low;
+    static uint8_t XD n;
+    v = cal_port_mv(s->v[p]); low = (uint16_t)(cal_port_mv(s->tgt) - 900);
+    n = 0;
+    while (n < 7 && v >= (uint16_t)(low + 129)) { low += 129; n++; }
+    if (s->state[p] == PS_BLEED ? (!fill_lvl[p] || n < fill_lvl[p]) : n > fill_lvl[p]) {
+        fill_lvl[p] = n;
+        box_bg[3 + p] ^= 1;                          /* repaint the box */
+    }
+}
+
+static const CODE uint8_t small_v[7] = { 0x88, 0x88, 0x88, 0x50, 0x50, 0x20, 0x20 };
 static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
 {
+    static uint8_t XD n, i, x, pitch, num, all;
+    static char XD c[2];
     static const CODE char *const ALARM[] = { "", "VIN!", "VCC!", "RAIL!", "", "V LIM!", "HOT!" };   /* by STOP_*; 6 characters at most */
     uint16_t col = th(R_TEXT), bg = th(R_BG);
     if (s->ps) {                                     /* port settings: what this is, the port, what the keys do */
@@ -337,9 +370,27 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
         else { fmt_vin(t, cal_vin_mv(s->vin)); col = s->usb_off ? th(R_GOOD) : th(R_VIN); }
     } else fmt_v2(t, cal_port_mv(s->tgt));
     box(e, bg);
-    pad(t, 6);
     lcd_bold = 1;                                             /* the top row is printed bold */
-    put(e, box_x(e) + 16, UI_HDR_Y + 2, 2, col, bg, t);      /* tall text after the label */
+    /* Tall.  A number is spread out, without its unit: the label says what it is; the input keeps a small V.  A word is
+     * printed as it is.  Only the characters that changed are drawn.  (Here, not in a function: stack.) */
+    num = !s->ps && t[0] >= '0' && t[0] <= '9';
+    n = slen(t);
+    if (num) {                                       /* drop the unit */
+        for (i = 0, x = 0; i < n; i++) if (t[i] != 'A' && t[i] != 'V') t[x++] = t[i];
+        t[x] = 0; n = x;
+    }
+    all = !shown[e][0] || shown_fg[e] != col || slen(shown[e]) != n || (shown[e][0] >= '0' && shown[e][0] <= '9') != num;
+    pitch = !num ? 6 : n > 4 ? 7 : 8;
+    x = (uint8_t)(box_x(e) + (!num ? 16 : e != 1 ? 18 : n > 4 ? 14 : 13));
+    if (all) lcd_fill((uint8_t)(box_x(e) + (e == 1 ? 12 : 10)), UI_HDR_Y + 2, e == 1 ? 40 : 42, 16, bg);
+    c[1] = 0;
+    for (i = 0; i < n; i++, x += pitch) {
+        if (!all && shown[e][i] == t[i]) continue;
+        c[0] = t[i];
+        lcd_text(x, UI_HDR_Y + 2, c, 1, 2, col, bg);
+    }
+    if (all && num && e == 1 && n <= 4) lcd_bitmap(x, UI_HDR_Y + 9, 5, 7, small_v, col, bg);
+    scopy(shown[e], t); shown_fg[e] = col;
     lcd_bold = 0;
 }
 
@@ -351,7 +402,7 @@ static void header_icon(const ui_state_t *s, uint8_t e, uint16_t bg) REENT
     if (hdr_icon[e] == k) return;                    /* only when it changes: the control pass is the charger's clock */
     hdr_icon[e] = k;
     lcd_bold = 1;
-    lcd_text((uint8_t)(box_x(e) + 2), UI_HDR_Y + 2, LABEL[e], 1, 2, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
+    lcd_text((uint8_t)(box_x(e) + (e == 1 ? 0 : 1)), UI_HDR_Y + 2, LABEL[e], 1, 2, k == 2 ? th(R_BAD) : UI_C_NEON, bg);
     lcd_bold = 0;
 }
 
@@ -432,14 +483,14 @@ static void element(const ui_state_t *s, uint8_t e) REENT
     x = box_x(p % 3); y = cell_y(p);
     st = s->state[p]; off = s->set[p] == PV_OFF;
     full = !s->ps && st == PS_FULL;                  /* a full port's cell is tinted, so it shows from across the room */
-    /* the whole field shows the state: very dark green while working, bright green when done, orange on a fault */
+    /* the whole field shows the state: very dark green while working, bright green when done, dark red on a fault */
     tint = 0;
     if (!s->ps) {
         if (full) tint = 1;
         else if (st == PS_FAULT) tint = 3;
         else if (st != PS_IDLE) tint = 2;
     }
-    bg = tint == 1 ? UI_C_DONE : tint == 2 ? UI_C_WORK : tint == 3 ? UI_C_ERR : th(R_BOX);
+    bg = tint == 1 ? UI_C_DONE : tint == 2 ? UI_C_WORK : tint == 3 ? UI_C_ERRBG : th(R_BOX);
     if (!s->ps) {
         static uint8_t XD emp;                       /* external RAM: element's stack frame stays at its stock size */
         emp = st == PS_IDLE && s->v[p] < SAVER_EMPTY;
@@ -479,6 +530,9 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             return;
         }
     }
+    if (tint != 2) fill_lvl[p] = 0;
+    else if (part == 0) fill_step(s, p);
+    split(p);
     box(3 + p, bg);
     if (s->ps) {                                     /* port settings: the value big, what kind of value small, a frame round the selection */
         uint8_t edit = s->ps == 2 && p == s->sel;
@@ -508,7 +562,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             last_cv[p] = cv;
             if (pulse[p]) { pulse[p]--; fg = UI_C_NEON; }
         } else last_cv[p] = 0;
-        if (tint) fg = tint == 2 ? UI_C_NEON : 0x0000;
+        if (tint) fg = tint == 2 ? UI_C_NEON : tint == 3 ? 0xFFFF : 0x0000;
         if (full) scopy(t, "OK  ");
         if (ROT) { put(e, x + 13, y + 2, 2, fg, bg, t); return; }
     } else if (part == 1) {
@@ -522,7 +576,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         else if (st == PS_CHARGE) fmt_a2(t, cal_port_ma(s->i[p]));
         else scopy(t, NAME[st]);
         if (full && !s->view) { fmt_v2(t, cal_port_mv(s->v[p])); t[4] = 'V'; t[5] = 0; }
-        if (tint) fg = tint == 2 ? UI_C_NEON : 0x0000;
+        if (tint) fg = tint == 2 ? UI_C_NEON : tint == 3 ? 0xFFFF : 0x0000;
         if (st == PS_BLEED && !s->ps) {              /* draining: on a storage setting (3.80 or 3.85 V) it says STORE; yellow */
             if (s->volt == VOLT_3_80 || s->volt == VOLT_3_85) scopy(t, "STORE"); else scopy(t, "DRAIN");
             fg = UI_C_DRAIN;
@@ -532,7 +586,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
     } else {
         st &= 7;
         fg = tint == 2 ? UI_C_NEON : tint ? 0x0000 : th(R_DOT0 + st);
-        if (st == PS_FAULT && !s->blink) fg = bg;              /* errors blink */
+        if (st == PS_FAULT) fg = s->blink ? UI_C_NOENTRY : bg;  /* errors blink */
         {
             /* the port number's colour, then the big eye: sprites 0..6 are the PS_* icons; a charging eye looks around and blinks */
             static uint8_t XD bk;                     /* external RAM: element's stack frame stays at its stock size */
@@ -541,7 +595,10 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             eye(s, p, st);                            /* eye_spr: worked out outside this deep frame */
             if (changed(e, fg) | (shown[e][1] != (char)(eye_spr + 1))) {
                 shown[e][1] = (char)(eye_spr + 1);
-                if (st == PS_CHARGE) lcd_bitmap((uint8_t)(x + 37), (uint8_t)(y + 2), 14, 14, bolt_bits, UI_C_BOLT, bg);   /* finer than a sprite */
+                if (st == PS_FAULT) {
+                    lcd_bitmap((uint8_t)(x + 37), (uint8_t)(y + 2), 14, 14, noentry_bits, fg, bg);
+                    if (fg != bg) lcd_fill((uint8_t)(x + 39), (uint8_t)(y + 8), 10, 2, 0xFFFF);
+                } else if (st == PS_CHARGE) lcd_bitmap((uint8_t)(x + 37), (uint8_t)(y + 2), 14, 14, bolt_bits, UI_C_BOLT, bg);   /* finer than a sprite */
                 else lcd_sprite2((uint8_t)(x + 37), (uint8_t)(y + 2), 14, 14, SPR_BITS(eye_spr), 0, 0, fg, bg, 0);
             }
         }
