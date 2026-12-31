@@ -210,9 +210,12 @@ void ui_summary_part(uint8_t part)
         if (part == 2) corners(0);
         if (part == 5) corners(1);
     } else if (part == 6) {
-        static const CODE uint16_t DRONE[3][2] = { { 0x3FE2, 0x94B2 }, { 0xD6BA, 0x94B2 }, { 0xF986, 0x94B2 } };   /* by theme */
-        picture(14, 10, eucfpv_drone, EUCFPV_DRONE_BYTES, DRONE[logo_th]);
-        lcd_text(14, 54, "EUCFPV", 1, 1, UI_C_NEON, 0x0000);
+        static const CODE uint16_t DRONE[3][2] = { { 0x3FE2, 0x94B2 }, { 0x3FE2, 0x94B2 }, { 0xF986, 0x94B2 } };   /* by theme */
+        picture(22, 17, eucfpv_drone, EUCFPV_DRONE_BYTES, DRONE[logo_th]);
+        {                                            /* the chain goes on up to the top edge of the panel */
+            static uint8_t XD r;
+            for (r = PN_Y; r < 17; r++) lcd_fill((uint8_t)(48 + (((uint8_t)(r - 16) & 3) < 2)), r, 1, 1, 0x94B2);
+        }
     } else {
         stat_line(18, u_packs);
         stat_line(32, u_mins);
@@ -619,6 +622,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             if (pulse[p]) { pulse[p]--; fg = UI_C_NEON; }
         } else last_cv[p] = 0;
         if (tint) fg = tint == 2 ? UI_C_NEON : tint == 3 ? 0xFFFF : 0x0000;
+        if (tint == 2 && !logo_th) fg = 0x6E0B;   /* GREEN: the battery voltage a little brighter than the rest */
         if (full) scopy(t, "OK  ");
         if (ROT) { put(e, x + 13, y + 2, 2, fg, bg, t); return; }
     } else if (part == 1) {
@@ -756,7 +760,7 @@ static void saver_step(void) REENT
     sv_t++;
     if (lvl != sv_lvl) {                                 /* a new brightness: the picture, and nothing else this step */
         sv_lvl = lvl;
-        if (lvl) { picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)(logo_th * 8u + lvl)]); return; }
+        if (lvl) { picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 16u : 0u) + lvl)]); return; }
     }
     lcd_green = 1;
     for (r = 0; r < SV_BAND; r++) saver_row_draw((uint8_t)(sv_row + r));
@@ -796,7 +800,7 @@ void ui_splash_frame(uint8_t n) REENT
     else lvl = 0;
     if (lvl != sv_lvl) {
         sv_lvl = lvl;
-        if (lvl) picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)(logo_th * 8u + lvl)]);
+        if (lvl) picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 16u : 0u) + lvl)]);   /* GRAY shows the original green logo */
     }
     splash_rows(SP_BAND);
 }
