@@ -125,7 +125,9 @@ static uint8_t XD reset_why;
 
 /* why the chip last reset (STC8 manual: WDT_CONTR.7 WDT_FLAG set by a watchdog overflow; PCON.4 POF set by power coming on; PCON.5
    LVDF set by a low-voltage event; all cleared by software).  Read before the first watchdog write, which clears WDT_FLAG. */
+#ifndef NO_DIAG
 uint8_t hal_reset_why(void) { return reset_why; }
+#endif
 
 void hal_init(void)
 {
@@ -164,7 +166,9 @@ void hal_init(void)
    loader runs without it.  A watchdog reset starts the chip through the ISP loader, then this firmware boots afresh: nothing charges. */
 void hal_wdt_feed(void) { WDT_CONTR = 0x37; }
 
+#ifndef NO_DIAG
 uint16_t hal_ram_bgv(void) { return ((uint16_t)TH1 << 8) | TL1; }
+#endif
 
 void hal_irq_on(void) { IE |= 0x80; }
 
@@ -241,7 +245,9 @@ void hal_profile_allow(void) { profile_ok = 1; }
 static void profile_apply(void) { PROFILE = profile_req && profile_ok && !settings.usb_off && byp_ok; }
 void hal_profile(uint8_t on){ profile_req = on ? 1 : 0; profile_apply(); }
 void hal_bypass_ok(uint8_t lo) { byp_ok = lo ? 1 : 0; profile_apply(); }
+#ifndef NO_DIAG
 uint8_t hal_profile_on(void) { return PROFILE; }
+#endif
 
 void hal_all_off(void)
 {
@@ -270,11 +276,13 @@ uint16_t hal_adc(uint8_t ch)
     return ((uint16_t)ADC_RES << 8) | ADC_RESL;
 }
 
+#ifndef NO_DIAG
 uint8_t hal_chip_byte(uint8_t n)
 {
     P_SW2 |= EAXFR;                    /* the CHIPID block is an extended SFR area (also set by pwm_init) */
     return XB(0xFDE0 + (n & 0x1F));
 }
+#endif
 
 void hal_reboot_isp(void)
 {
@@ -337,5 +345,7 @@ void hal_tone_note(uint8_t cmd)
 }
 void hal_fan(uint8_t on)      { FAN = on; }
 uint8_t hal_btn(uint8_t n)    { return n == 1 ? !BTN1 : !BTN2; }   /* the timer interrupt's: not reentrant (its argument sits in XRAM) */
+#ifndef NO_DIAG
 uint8_t hal_btns(void)        { return (uint8_t)((!BTN1 ? 1 : 0) | (!BTN2 ? 2 : 0)); }   /* main-loop callers: no argument, safe beside the interrupt */
+#endif
 uint8_t hal_strap(void)       { return STRAP; }

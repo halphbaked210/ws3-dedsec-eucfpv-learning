@@ -25,7 +25,9 @@ void ctl_rail_reset(int16_t duty)
     rail_q8 = (int32_t)ctl_clamp_duty(duty) << 8;
 }
 
+#ifndef NO_DIAG
 int32_t ctl_rail_integral(void) { return rail_i; }
+#endif
 
 int16_t ctl_rail_step(int16_t meas, int16_t setpoint)
 {

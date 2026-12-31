@@ -54,12 +54,9 @@ static tele_ctx_t XD tctx;                    /* what the telemetry reads (tele.
 
 /* WS3 Unlocked: what the port cells show while charging (B2), the end of a run and the storage reminder */
 #define VIEW_LABEL_MS   1500                  /* the name of a new view stays in the input box this long */
-#define STORE_AFTER_S   7031u                 /* every cell full 2 h (in 1.024 s) at 4.20 / 4.35 V: offer the storage voltage ... */
-#define STORE_AGAIN_S   586u                  /* ... again 10 min later if nobody answered ... */
-#define STORE_ASKS      3                     /* ... this many times at most */
-static uint8_t  XD view, done, store_asks, sum_mode, sum_frame, sum_div;   /* sum_mode: 0 run summary, 1 storage offer */
+#define FULL_BEEP_S     3516u                 /* every cell full at 4.20 / 4.35 V: a triple beep each hour (in 1.024 s) */
+static uint8_t  XD view, done, sum_frame, sum_div;
 static uint8_t  XD fin_packs;                 /* stats.packs when the finale played: a new cell gets its own, a top-up does not */
-static uint8_t  XD store_on, store_prev;      /* a storage run: the target it replaced, put back when the run stops (never saved) */
 static uint8_t  XD view_lbl_on;               /* the view's name is in the input box (until view_lo) */
 static uint16_t XD pass_prev, pass_d;          /* the tick count at the last pass start; ticks since */
 static uint8_t  XD usb_seq;                    /* the number of the last host command run (USB.md): a resend is not run twice */
@@ -67,7 +64,7 @@ static uint16_t XD pass_acc;                   /* ticks not yet counted as passe
 #define LATE_MAX        30                     /* at most this many lost passes handed over per pass (8-bit counters in chg.c); the rest next time */
 static uint32_t XD now_ms;                    /* hal_ms() once a pass */
 static uint16_t XD last_lo, view_lo;          /* its low 16 bits: the previous pass; when the view's name goes */
-static uint16_t XD now_s, run_s, done_s, ask_s, el_s;    /* "seconds" of 1.024 s (hal_ms >> 10): 16 bits, plain compares */
+static uint16_t XD now_s, run_s, ask_s, el_s;    /* "seconds" of 1.024 s (hal_ms >> 10): 16 bits, plain compares */
 #define S_OF(ms) ((uint16_t)((ms) / 1024UL))
 
 /* ------------------------------------------------------------------------------------------------------------- */
@@ -103,7 +100,6 @@ static void soft_stop(void)
 static void stop_run(uint8_t why)
 {
     run = 0; stop_reason = why;
-    if (store_on) { settings.volt = store_prev; store_on = 0; }   /* the storage run is over: the user's own target again */
     tele_event(EV_STOPPED, why);
     chg_abort();
     soft_stop();
@@ -146,7 +142,6 @@ static void cond_draw(uint8_t c)
 static void go_fatal(uint8_t code)
 {
     run = 0; chg_abort();
-    if (store_on) { settings.volt = store_prev; store_on = 0; }   /* as at any stop: the user's own target again */
     hal_all_off();
     screen = 0; fatal_code = code;
     buzz_play(PAT_ERROR);
@@ -238,11 +233,7 @@ void app_boot(void)
 /* save the settings; during a storage run, with the target it replaced (a storage target is never kept across a power cycle) */
 static void save_cfg(void)
 {
-    static uint8_t XD v;
-    v = settings.volt;
-    if (store_on) settings.volt = store_prev;
     cfg_save();
-    settings.volt = v;
 }
 static void save_main(void) { save_at = 0; save_cfg(); }
 static void save_later(void) { save_at = hal_ms() + SAVE_DELAY_MS; if (!save_at) save_at = 1; }
@@ -254,7 +245,7 @@ static uint8_t start_run(void)
     if (!settings.hv && settings.volt == VOLT_4_35) settings.volt = VOLT_4_20;   /* 4.35 V switched off: never run on it, whatever led here */
     if (save_at) save_main();                             /* only a start that happens saves: refused starts can't wear the flash */
     run = 1; stop_reason = 0; chg_init(); lim_reset();
-    stats_start(); done = 0; store_asks = 0; run_s = now_s;
+    stats_start(); done = 0; run_s = now_s;
     return 1;
 }
 
@@ -337,7 +328,7 @@ static char XD sum_l2[12], sum_big[12], sum_small[10], sum_warn[16];
 static void summary_text(void)
 {
     static uint8_t XD n, p;
-    n = fmt_u(sum_l2, stats.packs); strcpy(sum_l2 + n, store_on ? " STORED" : stats.packs == 1 ? " PACK" : " PACKS");
+    n = fmt_u(sum_l2, stats.packs); strcpy(sum_l2 + n, stats.packs == 1 ? " PACK" : " PACKS");
     el_s = now_s; el_s -= run_s; el_s /= 59u;                        /* minutes (59 x 1.024 s) */
     n = fmt_u(sum_small, el_s); strcpy(sum_small + n, " MIN");
     n = fmt_u(sum_big, stats.total_mah); strcpy(sum_big + n, " MAH");
@@ -353,26 +344,17 @@ static void summary_text(void)
 /* one part of the summary (or of the storage offer), one per control pass */
 static void summary_part(uint8_t part)
 {
-    if (!sum_mode) {
-        if (!part) ui_summary_set(sum_l2, sum_small, sum_big, sum_warn);
-        ui_summary_part(part);
-        return;
-    }
-    if (!part) {
-        ui_msg_later = 1;
-        ui_message(R_WARN, "STORE THEM?", "FULL FOR 2 HOURS", settings.volt == VOLT_4_35 ? "3.85V" : "3.80V", "B2 STORAGE   B1 KEEP");
-        ui_msg_later = 0;
-    }
-    ui_message_part(part);
+    if (!part) ui_summary_set(sum_l2, sum_small, sum_big, sum_warn);
+    ui_summary_part(part);
 }
 
 /* the parts of the screen, one step every other pass */
-static void summary_open(uint8_t mode)
+static void summary_open(void)
 {
-    screen = SCR_SUMMARY; sum_mode = mode; sum_div = 0;
+    screen = SCR_SUMMARY; sum_div = 0;
     input_spend();                                   /* a button still held (the start) must not act on this screen */
     sum_frame = 0;
-    if (!mode) summary_text();
+    summary_text();
 }
 static void summary_close(void) { screen = 0; ui_main_init(); }
 
@@ -382,14 +364,6 @@ static void summary_key(uint8_t ev)
         stop_run(STOP_USER); buzz_play(PAT_KEY); summary_close();
         return;
     }
-    if (sum_mode && ev == EV_B2) {                   /* storage: the same run again at the storage voltage (bleed or charge to it) */
-        if (save_at) save_main();                    /* a pending save first: the storage target is never the one written */
-        if (run) stop_run(STOP_USER);
-        store_prev = settings.volt;
-        settings.volt = settings.volt == VOLT_4_35 ? VOLT_3_85 : VOLT_3_80;
-        if (start_run()) store_on = 1; else settings.volt = store_prev;
-        store_asks = STORE_ASKS;
-    } else if (sum_mode) store_asks = STORE_ASKS;    /* keep them full: not asked again in this run */
     buzz_play(PAT_KEY);
     summary_close();
 }
@@ -490,19 +464,16 @@ static void end_of_run(void)
     if (done && stats.packs != fin_packs) done = 0;  /* a new cell went in: when all are full again, a finale of their own */
     if (!full || (busy_ports & 0x7F)) return;        /* a top-up of a cell that sagged keeps `done`: no replay, the 2 h go on */
     if (!done) {                                     /* every cell is full: the finale and the summary */
-        done = 1; fin_packs = stats.packs; done_s = now_s; ask_s = now_s;
+        done = 1; fin_packs = stats.packs; ask_s = now_s;
         buzz_play(PAT_FINALE);
-        if (!screen && !cond) summary_open(0);
+        if (!screen && !cond) summary_open();
         return;
     }
-    if (settings.volt > VOLT_4_35 || store_asks >= STORE_ASKS) return;
-    el_s = now_s; el_s -= done_s;
-    if (el_s < STORE_AFTER_S) return;
+    if (settings.volt > VOLT_4_35) return;
     el_s = now_s; el_s -= ask_s;
-    if (store_asks && el_s < STORE_AGAIN_S) return;
-    store_asks++; ask_s = now_s;                   /* full this long: offer the storage voltage */
-    buzz_play(PAT_STORE);
-    if (screen == SCR_SUMMARY || (!screen && !cond)) summary_open(1);
+    if (el_s < FULL_BEEP_S) return;
+    ask_s = now_s;                                 /* still full an hour on: a reminder */
+    buzz_play(PAT_FINALE);
 }
 
 void app_pass(void)

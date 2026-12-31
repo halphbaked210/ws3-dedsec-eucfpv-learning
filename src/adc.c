@@ -74,7 +74,9 @@ static void vin_guard(void) REENT                 /* reentrant: its 32-bit time 
     hal_bypass_ok(vg_state == VG_OK || vg_state == VG_PROBE);
 }
 
+#ifndef NO_DIAG
 uint8_t adc_bypass_state(void) { return vg_state; }
+#endif
 uint16_t adc_gain(void) { return gain; }
 
 uint16_t adc_now(uint8_t ch)

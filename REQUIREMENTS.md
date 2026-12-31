@@ -57,10 +57,11 @@ Planted bugs (`test/mutants.py`) then show that the tests named here really catc
   `src/menu.c` (items locked while running).
 - **Proof:** `sim:menu_lock` `sim:menu_edit_start` `sim:usb_commands` `unit:test_menu.t_locked` `fuzz`
 
-### SR-V6: a storage run gives your target back
-- **Requirement:** when a storage run ends, by any path, the target is your own again, and the storage target is never saved.
-- **Enforced in:** `src/app.c` (`stop_run`, `go_fatal`, `save_cfg`, the storage offer).
-- **Proof:** `sim:store_back` `sim:store_saved` `sim:store` `sim:storage`
+### SR-V6: the charger never changes your target by itself
+- **Requirement:** the target voltage changes only when the user sets it; a full set is announced by sound, and no button or
+  USB command on the finish screen starts a storage run.
+- **Enforced in:** `src/app.c` (the storage offer was removed: storage is VOLTAGE 3.80 / 3.85 in the menu).
+- **Proof:** `sim:store` `sim:storage`
 
 ## Current
 
@@ -239,7 +240,7 @@ Planted bugs (`test/mutants.py`) then show that the tests named here really catc
 
 Simulation scenarios that check something other than a safety requirement:
 - `sim:stats`: the mAh, resistance and time-to-full readings against the model, and the end-of-run screens.
-- `sim:fault_full`: no finale or storage offer over a faulted port (that offer's restart used to clear the fault; also SR-V6).
+- `sim:fault_full`: no finale or summary over a faulted port.
 - `sim:sag_finale` `sim:new_cell_finale`: the finale plays once per cell, not at every top-up.
 - `sim:replay`: not a check; a charge described by `tools/simcompare.py`, to compare the simulation with a charge logged on a real
   charger.

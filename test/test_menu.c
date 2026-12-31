@@ -37,7 +37,7 @@ static void t_nav(void)
 {
     fresh(0);
     CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/4") && has(menu_text(0), "HOLD:SAVE"));
-    CHECK(has(menu_text(1), "CHARGING") && has(menu_text(2), "LIMITS") && has(menu_text(3), "PREFERENCES") && has(menu_text(4), "DIAGNOSTICS"));
+    CHECK(has(menu_text(1), "CHARGING") && has(menu_text(2), "LIMITS") && has(menu_text(3), "PREFS") && has(menu_text(4), "DIAGNOSTICS"));
     CHECK(menu_text(1)[0] == '>' && menu_text(2)[0] == ' ' && menu_text(5)[0] == ' ');
     menu_event(LEFT_SHORT);                                   /* up from the first category: wraps to the last */
     CHECK(has(menu_text(0), "4/4") && menu_text(4)[0] == '>');
@@ -56,9 +56,9 @@ static void t_nav(void)
 
     fresh(0); go(C_LIMITS, 0);
     CHECK(has(menu_text(0), "LIMITS") && has(menu_text(0), "1/4"));
-    CHECK(has(menu_text(1), "MAX IN AMPS") && has(menu_text(2), "MIN IN VOLTS") && has(menu_text(3), "BELOW MIN") && has(menu_text(4), "REGULATION"));
+    CHECK(has(menu_text(1), "MAX IN A") && has(menu_text(2), "MIN IN V") && has(menu_text(3), "BELOW MIN") && has(menu_text(4), "REG MODE"));
     fresh(0); go(C_PREFS, 0);
-    CHECK(has(menu_text(1), "SOUND") && has(menu_text(2), "DISABLE USB POWER") && has(menu_text(2), "NO") && has(menu_text(3), "THEME") && has(menu_text(3), "GREEN") && has(menu_text(4), "CHARGE ICON") && has(menu_text(4), "MULTI") && has(menu_text(5), "CHARGE DONE") && has(menu_text(5), "THEME") && has(menu_text(6), "STORAGE ICON") && has(menu_text(7), "STORAGE DONE") && has(menu_text(0), "1/7"));
+    CHECK(has(menu_text(1), "SOUND") && has(menu_text(2), "USB OFF") && has(menu_text(2), "NO") && has(menu_text(3), "THEME") && has(menu_text(3), "GREEN") && has(menu_text(4), "CHG ICON") && has(menu_text(4), "MULTI") && has(menu_text(5), "CHG DONE") && has(menu_text(5), "THEME") && has(menu_text(6), "STOR ICON") && has(menu_text(7), "STOR DONE") && has(menu_text(0), "1/7"));
     menu_event(BACK); CHECK(menu_text(3)[0] == '>');          /* the cursor returns to the category it came from */
     fresh(0); down(C_DIAG);
     CHECK(menu_event(OK) == MA_DIAG);
@@ -169,7 +169,7 @@ static void t_limits(void)
 static void t_usb(void)
 {
     fresh(0); go(C_PREFS, 1);                                                      /* DISABLE USB POWER */
-    CHECK(has(menu_text(2), "DISABLE USB POWER") && has(menu_text(2), "NO") && settings.usb_off == 0);
+    CHECK(has(menu_text(2), "USB OFF") && has(menu_text(2), "NO") && settings.usb_off == 0);
     edit();
     more(1); CHECK(settings.usb_off == 1 && has(menu_text(2), "YES"));
     more(1); CHECK(settings.usb_off == 1);                                         /* two choices only */

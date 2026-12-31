@@ -562,37 +562,24 @@ static void s_stats(void)
     CHECK((usb_tx[12] >> 4) == SCR_SUMMARY && stats.packs == 1);                              /* every cell full: the summary */
 }
 
-/* full for two hours at 4.35 V: the offer to store them; B2 takes them to 3.85 V */
+/* every cell full: a triple beep each hour, no offer on the screen, and B2 does not change the target */
+static int beeping(void) { return S.tone != 0; }
 static void s_store(void)
 {
+    double t1, t2;
     sim_attach(0, 4.30, 300);
     S.usb_host = 1;
     cfg_load(); settings.hv = 1; settings.volt = 1; cfg_save();   /* 4.35 V, allowed in the menu */
     boot(); start(); run_for(600);
-    tap(1);                                                                    /* the summary: any key back */
-    run_for(2 * 3600);
-    printf("  full for 2 h at 4.35 V: storage offered (screen %u)", usb_tx[12] >> 4);
-    CHECK((usb_tx[12] >> 4) == SCR_SUMMARY);
-    tap(2); run_for(3600);
-    printf(", B2: target index %u, cell now %.3f V\n", settings.volt, sim_cell_v(0));
-    CHECK(settings.volt == 3 && sim_cell_v(0) < 3.95);
-}
-
-/* a storage run gives the user's target back when it stops, and never saves the storage target */
-static void s_store_back(void)
-{
-    sim_attach(0, 4.30, 300);
-    S.usb_host = 1;
-    cfg_load(); settings.hv = 1; settings.volt = 1; cfg_save();
-    boot(); start(); run_for(600); tap(1);
-    run_for(2 * 3600); tap(2); run_for(600);                       /* storage accepted, running at 3.85 V */
-    printf("  storage run: target index %u", settings.volt);
-    CHECK(settings.volt == 3);
-    hold(1); run_for(5);                                           /* stopped */
-    printf(", after stop %u", settings.volt);
-    CHECK(settings.volt == 1);
-    cfg_load();
-    printf(", saved %u (1 = 4.35 V)\n", settings.volt);
+    tap(1); run_for(60);                                                       /* the summary: any key back */
+    t1 = time_until(beeping, 2 * 3600);
+    run_for(10);
+    t2 = time_until(beeping, 2 * 3600);
+    printf("  full at 4.35 V: beeps after %.0f s and %.0f s more, screen %u", t1, t2, usb_tx[12] >> 4);
+    CHECK(t1 > 1800 && t1 < 3700 && t2 > 3400 && t2 < 3700);
+    CHECK((usb_tx[12] >> 4) != SCR_SUMMARY);
+    tap(2); run_for(5);
+    printf(", after B2 target index %u\n", settings.volt);
     CHECK(settings.volt == 1);
 }
 
@@ -604,12 +591,12 @@ static void s_fault_full(void)
     S.usb_host = 1;
     boot(); start();
     for (k = 0; k < 2 * 3600 + 1200; k += 5) { run_for(5); if ((usb_tx[12] >> 4) == SCR_SUMMARY) seen = 1; }
-    printf("  a full cell and a faulted one, 2.3 h: ports %u %u (4 full, 6 fault), summary or storage offer ever shown: %s\n",
+    printf("  a full cell and a faulted one, 2.3 h: ports %u %u (4 full, 6 fault), summary ever shown: %s\n",
            stats_in.state[0], stats_in.state[1], seen ? "YES" : "no");
     CHECK(stats_in.state[1] == 6 && !seen);
 }
 
-/* a cell that sags a little after full and is topped up: the finale once, then the storage offer after 2 h (not a finale per top-up) */
+/* a cell that sags a little after full and is topped up: the finale once (not a finale per top-up) */
 static void s_sag_finale(void)
 {
     int k, shown = 0, was = 0;
@@ -624,8 +611,8 @@ static void s_sag_finale(void)
         if (now && !was) { shown++; tap(1); }                      /* each time it opens: count it, close it (B1: keep them full) */
         was = (usb_tx[12] >> 4) == SCR_SUMMARY;
     }
-    printf("  a cell that sags after full (4 mA leak), 3 h: the summary screen opened %d times (the finale, then the storage offer: 2)\n", shown);
-    CHECK(shown == 2);
+    printf("  a cell that sags after full (4 mA leak), 3 h: the summary screen opened %d times (the finale only: 1)\n", shown);
+    CHECK(shown == 1);
 }
 
 /* a cell over 4.4 V at a low chip supply: the reading is at the top of the ADC's range; it must count as over-voltage */
@@ -782,23 +769,6 @@ static void s_pre_ir(void)
     CHECK(mx < 0.15);
 }
 
-/* the storage offer left open after a host stop, a host change waiting to be saved, then B2: the storage target is not saved */
-static void s_store_saved(void)
-{
-    static const uint8_t stop[] = { 1, 0, 3 }, cur[] = { 3, 28, 4 };
-    sim_attach(0, 4.30, 300);
-    S.usb_host = 1;
-    cfg_load(); settings.hv = 1; settings.volt = 0; cfg_save();
-    boot(); start(); run_for(600); tap(1);
-    run_for(2 * 3600);
-    usb(stop, 3); run_for(0.2);
-    usb(cur, 3); run_for(0.2);
-    tap(2); run_for(5);
-    hold(1); run_for(2);
-    cfg_load();
-    printf("  storage started from the offer with a save pending: target saved in flash %u (0 = 4.20 V)\n", settings.volt);
-    CHECK(settings.volt == 0);
-}
 
 /* a 6S pack on the XT60 and USB-C plugged in, with ADC noise: the USB-C guard probes once, not again every few minutes */
 static void s_backfeed_noise(void)
@@ -1020,8 +990,8 @@ static const scen_t SC[] = {
     { "menu_lock", s_menu_lock }, { "rail_pause", s_rail_pause }, { "vcc_fatal", s_vcc_fatal }, { "selftest_fail", s_selftest_fail },
     { "xt60_only", s_xt60_only }, { "pack_on_laptop", s_pack_on_laptop }, { "pack_on_pd", s_pack_on_pd },
     { "pd_steps", s_pd_steps }, { "both_at_boot", s_both_at_boot }, { "no_dev", s_no_dev },
-    { "stats", s_stats }, { "store", s_store }, { "store_back", s_store_back }, { "fault_full", s_fault_full },
-    { "sag_finale", s_sag_finale }, { "saturated", s_saturated }, { "menu_edit_start", s_menu_edit_start }, { "b2_volt", s_b2_volt }, { "new_cell_finale", s_new_cell_finale }, { "hv_race", s_hv_race }, { "hv_backstop", s_hv_backstop }, { "usb_wear", s_usb_wear }, { "replay", s_replay }, { "pd_drop_pack", s_pd_drop_pack }, { "usb_commands", s_usb_commands }, { "no_rail", s_no_rail }, { "full_rises", s_full_rises }, { "usb_stop_burst", s_usb_stop_burst }, { "input_limit", s_input_limit }, { "min_in_volts", s_min_in_volts }, { "backfeed_noise", s_backfeed_noise }, { "pre_ir", s_pre_ir }, { "store_saved", s_store_saved }, { "stop_any_screen", s_stop_any_screen }, { "hv_lowvcc", s_hv_lowvcc }, { "never_full_wobble", s_never_full_wobble }, { "rail_stop", s_rail_stop },
+    { "stats", s_stats }, { "store", s_store }, { "fault_full", s_fault_full },
+    { "sag_finale", s_sag_finale }, { "saturated", s_saturated }, { "menu_edit_start", s_menu_edit_start }, { "b2_volt", s_b2_volt }, { "new_cell_finale", s_new_cell_finale }, { "hv_race", s_hv_race }, { "hv_backstop", s_hv_backstop }, { "usb_wear", s_usb_wear }, { "replay", s_replay }, { "pd_drop_pack", s_pd_drop_pack }, { "usb_commands", s_usb_commands }, { "no_rail", s_no_rail }, { "full_rises", s_full_rises }, { "usb_stop_burst", s_usb_stop_burst }, { "input_limit", s_input_limit }, { "min_in_volts", s_min_in_volts }, { "backfeed_noise", s_backfeed_noise }, { "pre_ir", s_pre_ir }, { "stop_any_screen", s_stop_any_screen }, { "hv_lowvcc", s_hv_lowvcc }, { "never_full_wobble", s_never_full_wobble }, { "rail_stop", s_rail_stop },
     { "held_never_full", s_held_never_full }, { "pre_short", s_pre_short },
     { "hot", s_hot }, { "cfg_damage", s_cfg_damage }, { "cfg_damage2", s_cfg_damage2 }, { "rail_sense_low", s_rail_sense_low }, { "bleed_over", s_bleed_over },
    

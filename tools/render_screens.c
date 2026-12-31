@@ -38,7 +38,11 @@ void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint1
         for (r = 0; r < FONT_H_PX * sy; r++)
             for (i = 0; i < FONT_W * sx; i++) {
                 uint8_t col = i / sx, k = r / sy;
-                int on = col < 5 && k < 7 && (((th_get() == TH_ROT ? font_rot : font5x7)[(c - FONT_FIRST) * 5 + col] >> k) & 1);
+                const uint8_t *g = font_rot + (c - FONT_FIRST) * 5;
+                static const uint8_t zero[5] = { 0x3E, 0x41, 0x41, 0x3E, 0x00 };
+                if (lcd_bold && c == '0') g = zero;
+                int on = col < 5 && k < 7 && ((g[col] >> k) & 1);
+                if (lcd_bold && col > 0 && col < 6 && k < 7) on |= (g[col - 1] >> k) & 1;
                 if (on && th_get() == TH_ROT && sx > 1 && sy > 1 && !LCD_POKE(r % sy, i % sx)) on = 0;
                 if (x + i < LCD_PX_W && y + r < LCD_PX_H) fb[y + r][x + i] = on ? fg : bg;
             }
@@ -50,7 +54,7 @@ void lcd_noise(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t seed)
     unsigned i, j;
     uint16_t s = seed ? seed : 1;
     for (j = y; j < (unsigned)y + h; j++)
-        for (i = x; i < (unsigned)x + w; i++) { s = LCD_LFSR(s); if (i < LCD_PX_W && j < LCD_PX_H) fb[j][i] = LCD_STATIC(s); }
+        for (i = x; i < (unsigned)x + w; i++) { s = LCD_LFSR(s); if (i < LCD_PX_W && j < LCD_PX_H) fb[j][i] = (lcd_green ? (LCD_STATIC(s) >> 1) & 0x7BEF : LCD_STATIC(s)) & ~lcd_cut; }
 }
 
 void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint8_t *bits, uint16_t fg, uint16_t bg)
@@ -70,22 +74,10 @@ void lcd_sprite2(uint8_t x, uint8_t y, uint8_t w, uint8_t h, const uint8_t *bits
         for (i = 0; i < w; i++) {
             uint8_t u = (uint8_t)(i - ox);
             if (u < 14 && v < 14 && (bits[v >> 1] & (0x80 >> (u >> 1)))) c = fg;
-            else if (seed) { s = LCD_LFSR(s); c = LCD_STATIC(s); }
+            else if (seed) { s = LCD_LFSR(s); c = LCD_STATIC(s) & ~lcd_cut; }
             else c = bg;
             if (x + i < LCD_PX_W && y + j < LCD_PX_H) fb[y + j][x + i] = c;
         }
-    }
-}
-
-void lcd_noise_row(uint8_t y, uint16_t seed, const uint8_t *bits, uint8_t bx, uint8_t bw, uint8_t keep, uint16_t fg)
-{
-    unsigned i;
-    uint16_t s = seed ? seed : 1, c;
-    for (i = 0; i < LCD_PX_W; i++) {
-        s = LCD_LFSR(s);
-        c = LCD_STATIC(s);
-        if (bw && i >= bx && i - bx < bw && LCD_SURFACE(bits, i - bx, s, keep)) c = fg;
-        if (y < LCD_PX_H) fb[y][i] = c;
     }
 }
 
@@ -271,16 +263,14 @@ static void rot_screens(void)
             draw_main(&s); save(VN[v]);
         }
         s = charging_state(); s.view = UV_HEALTH; s.tphase = 1; draw_main(&s); save("rot_view_health_mohm");
-        /* all full: the finale, then the run summary */
+        /* all full: the run summary */
         ui_text_enter();
-        for (v = 0; v < UI_FINALE_FRAMES; v++) {
-            ui_finale_frame(v);
-            if (getenv("ROT_ANIM")) { char nm[32]; snprintf(nm, sizeof nm, "anim_finale_%02u", v); save(nm); }
-        }
-        save("rot_finale");
-        ui_msg_later = 1; ui_message(R_GOOD, "ALL FULL", "4 PACKS  52 MIN", "1840MAH", "WEAKEST P3 99 MOHM"); ui_msg_later = 0;
-        for (v = 0; v < UI_MSG_PARTS; v++) ui_message_part(v);
+        ui_summary_set("4 PACKS", "52 MIN", "1840 MAH", "");
+        for (v = 0; v < UI_MSG_PARTS; v++) ui_summary_part(v);
         save("rot_summary");
+        ui_summary_set("4 PACKS", "52 MIN", "1840 MAH", "2|35");
+        for (v = 0; v < UI_MSG_PARTS; v++) ui_summary_part(v);
+        save("rot_summary_check");
         ui_message(R_WARN, "STORE THEM?", "FULL FOR 2 HOURS", "3.80V", "B2 STORAGE   B1 KEEP"); save("rot_storage");
     }
     ui_message(R_WAIT, "INPUT LOW", "CHECK THE SUPPLY", "4.52V", 0); save("rot_input_low");

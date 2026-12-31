@@ -17,11 +17,13 @@ void rb_num(uint32_t v, uint8_t width)
     while (k) rb_ch(t[--k]);
 }
 
+#ifndef NO_DIAG
 void rb_v3(uint32_t mv)
 {
     rb_num(mv / 1000, 0); rb_ch('.');
     rb_ch((char)('0' + (mv / 100) % 10)); rb_ch((char)('0' + (mv / 10) % 10)); rb_ch((char)('0' + mv % 10));
 }
+#endif
 
 void rb_pad(uint8_t col) { while (wn < col && wn < ROW_COLS) rb_ch(' '); }
 

@@ -41,7 +41,7 @@ void cfg_validate(void)
     settings.theme = cfg_valid_theme(settings.theme);
     settings.bolt = cfg_valid_color(settings.bolt);
     settings.cdone = cfg_valid_color(settings.cdone);
-    settings.sind = cfg_valid_color(settings.sind);
-    settings.sdone = cfg_valid_color(settings.sdone);
+    settings.sind = settings.sind < 4 ? settings.sind : 0;
+    settings.sdone = settings.sdone < 3 ? settings.sdone : 0;
     if (!settings.hv && settings.volt == VOLT_4_35) settings.volt = VOLT_4_20;   /* 4.35 V only once it is allowed */
 }

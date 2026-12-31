@@ -14,12 +14,16 @@ static uint8_t XD level, cat, cursor, editing, backup, running;      /* level 0:
 static char XD rowtxt[ROW_COLS + 1];
 static char XD tmp[12];
 
-static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "PREFERENCES", "DIAGNOSTICS" };
-static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "ALLOW 4.35V", "MAX IN AMPS", "MIN IN VOLTS", "BELOW MIN", "REGULATION", "SOUND", "DISABLE USB POWER", "THEME", "CHARGE ICON", "CHARGE DONE", "STORAGE ICON", "STORAGE DONE" };
+#ifdef NO_DIAG
+static const char *const CAT_LABEL[CAT_DIAG] = { "CHARGING", "LIMITS", "PREFS" };
+#else
+static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "PREFS", "DIAGNOSTICS" };
+#endif
+static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "ALLOW 4.35V", "MAX IN A", "MIN IN V", "BELOW MIN", "REG MODE", "SOUND", "USB OFF", "THEME", "CHG ICON", "CHG DONE", "STOR ICON", "STOR DONE" };
 
 /* the setting each item edits, and the largest value of the plain choices (the current and the two limits step by their own rules) */
 static uint8_t XD *const CODE SLOT[NITEMS] = { &settings.volt, &settings.cur, &settings.hv, &settings.ilim, &settings.vmin, &settings.vcut, &settings.lmode, &settings.sound, &settings.usb_off, &settings.theme, &settings.bolt, &settings.cdone, &settings.sind, &settings.sdone };
-static const CODE uint8_t MAX[NITEMS] = { NVOLTS - 1, 0, 1, 0, 0, 1, LM_NMODES - 1, 2, 1, 4, 6, 6, 6, 6 };
+static const CODE uint8_t MAX[NITEMS] = { NVOLTS - 1, 0, 1, 0, 0, 1, LM_NMODES - 1, 2, 1, 4, 6, 6, 3, 2 };
 
 static uint8_t is_locked(uint8_t it) { return running && (it == IT_VOLT || it == IT_CURRENT || it == IT_HV || it == IT_USBOFF); }
 
@@ -103,10 +107,10 @@ static void value(uint8_t it)
     case IT_CURRENT: fmt_a1(tmp, cal_set_to_ma(v)); rb_right(tmp, ROW_COLS - 1); break;
     case IT_SOUND: rb_right(v == 2 ? "HEARTBEAT" : v ? "ON" : "OFF", ROW_COLS - 1); break;
     case IT_THEME: rb_right(COLOR[(uint8_t)(v + 1)], ROW_COLS - 1); break;          /* the themes are the first five colours */
-    case IT_BOLT:
-    case IT_SIND: rb_right(v ? COLOR[v] : "MULTI", ROW_COLS - 1); break;
-    case IT_CDONE:
-    case IT_SDONE: rb_right(COLOR[v], ROW_COLS - 1); break;
+    case IT_BOLT: rb_right(v ? COLOR[v] : "MULTI", ROW_COLS - 1); break;
+    case IT_CDONE: rb_right(COLOR[v], ROW_COLS - 1); break;
+    case IT_SIND: rb_right(v ? COLOR[v > 1 ? (uint8_t)(v * 2) : 0] : "MULTI", ROW_COLS - 1); break;   /* MULTI, THEME, BLUE, PURPLE */
+    case IT_SDONE: rb_right(COLOR[v ? (uint8_t)(v * 2 + 2) : 0], ROW_COLS - 1); break;   /* THEME, BLUE, PURPLE */
     case IT_HV:
     case IT_USBOFF: rb_right(v ? "YES" : "NO", ROW_COLS - 1); break;
     case IT_ILIM:

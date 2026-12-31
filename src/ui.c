@@ -35,8 +35,6 @@ static uint16_t XD box_bg[NBOX];
 static uint8_t XD next_el;
 static uint16_t XD anim;
 static uint8_t XD last_st[NPORTS];               /* ROT: each port's state at its last visit, 0xFF = not known yet */
-static uint8_t XD burst[NPORTS];                 /* ROT: visits of static left on a cell that just went full */
-#define BURST_VISITS 8                           /* one visit per port per 21 control passes: about 0.75 s */
 static uint16_t XD last_cv[NPORTS];              /* ROT: the voltage last shown on a charging port, centivolts */
 static uint8_t XD pulse[NPORTS];                 /* ROT: visits left with that voltage in green, after it rose */
 static uint8_t XD look_p, look_n;                /* ROT: the port that just finished, faulted or got a cell, and rounds left that the eyes look at it */
@@ -45,7 +43,9 @@ static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at i
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
 #define UI_C_NOENTRY 0xF800                      /* its do-not-enter sign: red, with a white bar */
-#define UI_C_DRAIN   0xCB80                      /* the DRAIN / STORE word: a dull orange (#c87000), in every theme */
+#define UI_C_DRAIN   0x2C9F                      /* the STORAGE word when STORAGE ICON is MULTI: blue */
+/* STORAGE ICON as a colour ramp + 1: 0 multi, the theme's own, blue or purple */
+#define SIND_RAMP    (settings.sind < 2 ? (settings.sind ? (uint8_t)(settings.theme + 1) : 0) : (uint8_t)(settings.sind * 2))
 #define UI_C_BONE    0xFFFF                      /* ROT: the input skull (#e8dcc8) */
 
 /* ROT screensaver: no battery anywhere, nothing running, no key changing anything for SAVER_AFTER control passes (about 3 min) */
@@ -67,10 +67,10 @@ static uint16_t XD thv[THV_N];
 #define UI_C_WORK    thv[2]
 #define UI_C_DONE    thv[3]
 #define UI_C_ERRBG   thv[4]
-static uint8_t XD logo_th;                 /* the theme as 0 green, 1 gray, 2 red, for the pictures */
+static uint8_t XD logo_th;                 /* the theme: 0 green, 1 gray, 2 red, 3 blue, 4 yellow */
 static uint16_t XD idle_bg;                /* a port that is empty or not charging: the theme's box colour; GRAY keeps the plain gray */
 /* the single colours an icon can be locked to (green, gray, red = orange-red, blue, yellow, purple), each dim to full for the
- * breathing; and the field a full port gets when CHARGE DONE or STORAGE DONE names one of them */
+ * breathing; and the field a full port gets when STORAGE DONE names one */
 static const CODE uint16_t ONE[24] = { 0x1C21, 0x2561, 0x2EA2, 0x3FE2, 0x630C, 0x8410, 0xA534, 0xD6BA, 0x71C0, 0xA200, 0xD260, 0xFAC0, 0x120E, 0x1AB3, 0x2378, 0x2C9F, 0x7340, 0x9C40, 0xC580, 0xFF40, 0x488E, 0x60B3, 0x78F8, 0xA13F };
 static const CODE uint16_t FIELD[6] = { 0x07E0, 0xD6BA, 0xE0C3, 0x2C9F, 0xFF40, 0xA13F };
 /* STORAGE INDICATOR's arrow: three chevrons, 14 x 14 */
@@ -78,27 +78,24 @@ static const CODE uint8_t chevron_bits[28] = { 0x30, 0x30, 0x38, 0x70, 0x1C, 0xE
 static void theme_load(void)
 {
     static const CODE uint16_t CUT[5] = { 0xF81F, 0x0000, 0x07FF, 0xFFE0, 0x001F };
-    static const CODE uint16_t TH[5 * THV_N] = {
-        /* GREEN */
-        0x54C9, 0x1540, 0x0100, 0x07E0, 0x4800,
-        0x71C0, 0xA200, 0xD260, 0xFAC0, 0x7360, 0xA460, 0xD580, 0xFE80, 0x1C21, 0x2561, 0x2EA2, 0x3FE2,
-        /* GRAY */
-        0xD6BA, 0xFFFF, 0x18C3, 0x5F42, 0x4800,
-        0x81A1, 0xAA01, 0xD260, 0xFAC0, 0x8341, 0xAC61, 0xD560, 0xFE80, 0x2402, 0x2D42, 0x36A2, 0x3FE2,
-        /* RED */
-        0xC104, 0xD8C3, 0x0000, 0xE0C3, 0x5A00,
-        0x7140, 0xA1A0, 0xD240, 0xFAC0, 0x72E0, 0xA400, 0xD540, 0xFE80, 0x1A80, 0x2380, 0x3480, 0x3D80,
-        /* BLUE */
-        0x3C7A, 0x4D5F, 0x0006, 0x2C9F, 0x4800,
-        0x71C0, 0xA200, 0xD260, 0xFAC0, 0x7360, 0xA460, 0xD580, 0xFE80, 0x1C21, 0x2561, 0x2EA2, 0x3FE2,
-        /* YELLOW */
-        0xCE60, 0xFF20, 0x18C0, 0xFF40, 0x4800,
-        0x71C0, 0xA200, 0xD260, 0xFAC0, 0x7360, 0xA460, 0xD580, 0xFE80, 0x1C21, 0x2561, 0x2EA2, 0x3FE2
+    static const CODE uint16_t BASE[5 * 5] = {
+        /* GREEN */ 0x54C9, 0x1540, 0x0100, 0x07E0, 0x4800,
+        /* GRAY */ 0xD6BA, 0xFFFF, 0x18C3, 0x5F42, 0x4800,
+        /* RED */ 0xC104, 0xD8C3, 0x0000, 0xE0C3, 0x5A00,
+        /* BLUE */ 0x3C7A, 0x4D5F, 0x0006, 0x2C9F, 0x4800,
+        /* YELLOW */ 0xCE60, 0xFF20, 0x18C0, 0xFF40, 0x4800
     };
-    static uint8_t XD i, k;
-    k = (uint8_t)(settings.theme * THV_N);
-    for (i = 0; i < THV_N; i++) thv[i] = TH[(uint8_t)(k + i)];
-    logo_th = settings.theme < 5 ? settings.theme : 0;
+    static const CODE uint16_t RAMP[3 * (THV_N - 5)] = {
+        /* GREEN, BLUE and YELLOW */ 0x71C0, 0xA200, 0xD260, 0xFAC0, 0x7360, 0xA460, 0xD580, 0xFE80, 0x1C21, 0x2561, 0x2EA2, 0x3FE2,
+        /* GRAY */ 0x81A1, 0xAA01, 0xD260, 0xFAC0, 0x8341, 0xAC61, 0xD560, 0xFE80, 0x2402, 0x2D42, 0x36A2, 0x3FE2,
+        /* RED */ 0x7140, 0xA1A0, 0xD240, 0xFAC0, 0x72E0, 0xA400, 0xD540, 0xFE80, 0x1A80, 0x2380, 0x3480, 0x3D80
+    };
+    static uint8_t XD i, k, r;
+    logo_th = settings.theme;
+    k = (uint8_t)(logo_th * 5);
+    r = logo_th < 3 ? (uint8_t)(logo_th * (THV_N - 5)) : 0;
+    for (i = 0; i < 5; i++) thv[i] = BASE[(uint8_t)(k + i)];
+    for (i = 0; i < THV_N - 5; i++) thv[(uint8_t)(5 + i)] = RAMP[(uint8_t)(r + i)];
     idle_bg = settings.theme == 1 ? th(R_BOX) : UI_C_WORK;
     lcd_cut = CUT[logo_th];                  /* the static: green, gray, red, blue or yellow */
 }
@@ -383,7 +380,7 @@ void ui_main_init(void)
     uint8_t b;
     theme_load();
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    for (b = 0; b < NPORTS; b++) { last_st[b] = 0xFF; burst[b] = 0; last_cv[b] = 0; pulse[b] = 0; badge_k[b] = 0xFF; was_empty[b] = 0; fill_lvl[b] = FILL_NEW; }
+    for (b = 0; b < NPORTS; b++) { last_st[b] = 0xFF; last_cv[b] = 0; pulse[b] = 0; badge_k[b] = 0xFF; was_empty[b] = 0; fill_lvl[b] = FILL_NEW; }
     for (b = 0; b < NBOX; b++) box_draw(b, b < 3 ? th(R_BOX) : idle_bg);
     quiet_n = 0; saver = 0;
     next_el = 0;
@@ -603,24 +600,19 @@ static void element(const ui_state_t *s, uint8_t e) REENT
     bg = tint == 1 ? UI_C_DONE : tint == 2 ? UI_C_WORK : tint == 3 ? UI_C_ERRBG : idle_bg;
     if (tint == 1) {                             /* a full port: CHARGE DONE's colour, or at storage voltage STORAGE DONE's */
         static uint8_t XD done;
-        done = s->volt == VOLT_3_80 || s->volt == VOLT_3_85 ? settings.sdone : settings.cdone;
+        done = s->volt != VOLT_3_80 && s->volt != VOLT_3_85 ? settings.cdone : settings.sdone ? (uint8_t)(settings.sdone * 2 + 2) : 0;
         if (done) bg = FIELD[(uint8_t)(done - 1)];
     }
     if (!s->ps) {
         static uint8_t XD emp;                       /* external RAM: element's stack frame stays at its stock size */
         emp = st == PS_IDLE && s->v[p] < SAVER_EMPTY;
-        /* a port that has just gone full dissolves into static for a moment, then is stamped white (the box is repainted) */
+        /* a port that has just gone full or faulted: every eye looks at it */
         if (part == 0) {
-            if ((st == PS_FULL || st == PS_FAULT) && last_st[p] != 0xFF && last_st[p] != st) { burst[p] = BURST_VISITS; look_p = p; look_n = 40; }
+            if ((st == PS_FULL || st == PS_FAULT) && last_st[p] != 0xFF && last_st[p] != st) { look_p = p; look_n = 40; }
             last_st[p] = st;
-            if (was_empty[p] && !emp) { look_p = p; look_n = 20; box_draw(3 + p, bg); }   /* a cell went in: the static goes, every eye looks */
+            if (was_empty[p] && !emp) { look_p = p; look_n = 20; box_draw(3 + p, bg); }   /* a cell went in: every eye looks */
             was_empty[p] = emp;
-            if (burst[p]) {
-                lcd_noise((uint8_t)(x + 11), (uint8_t)(y + 1), UI_BOX_W - 12, UI_CELL_H - 2, (uint16_t)(anim * 7u + p));
-                if (--burst[p] == 0) box_draw(3 + p, bg);
-                return;
-            }
-        } else if (burst[p]) return;
+        }
         if (emp) {
             /* an empty port: static with its eye asleep in it.  The static is drawn 7 rows a visit, again only at the slow refresh (about every 6 s), the
              * eye when it changes: the control pass is the charger's clock, so drawing must stay cheap on average. */
@@ -694,7 +686,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         if (tint) fg = tint == 2 ? UI_C_NEON : tint == 3 ? 0xFFFF : 0x0000;
         if (st == PS_BLEED && !s->ps) {              /* draining: on a storage setting (3.80 or 3.85 V) it says STORAGE; orange */
             if (s->volt == VOLT_3_80 || s->volt == VOLT_3_85) scopy(t, "STORAGE"); else scopy(t, "DRAIN");
-            fg = settings.sind ? ONE[(uint8_t)((uint8_t)(settings.sind << 2) - 1)] : UI_C_DRAIN;   /* the word matches a locked colour */
+            fg = settings.sind ? ONE[(uint8_t)((uint8_t)(SIND_RAMP << 2) - 1)] : UI_C_DRAIN;   /* the word matches a locked colour */
         }
         if (ROT) {                                   /* ROT: small, under the eye; from x + 7, so that "STORAGE" (7) fits the cell */
             static uint8_t XD n;
@@ -716,7 +708,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             c += st == PS_REST ? 3 : BREATH[(uint8_t)((uint8_t)(anim >> 5) % 21u)];
             /* a colour locked in PREFERENCES: draining, and resting on a storage setting, follow STORAGE INDICATOR; else CHARGE's */
             static uint8_t XD one;
-            if (st == PS_BLEED || (st == PS_REST && (s->volt == VOLT_3_80 || s->volt == VOLT_3_85))) one = settings.sind;
+            if (st == PS_BLEED || (st == PS_REST && (s->volt == VOLT_3_80 || s->volt == VOLT_3_85))) one = SIND_RAMP;
             else one = settings.bolt;
             fg = one ? ONE[(uint8_t)((uint8_t)((uint8_t)(one - 1) << 2) + (c & 3))] : thv[(uint8_t)(5 + c)];
         }
@@ -775,9 +767,8 @@ static uint8_t quiet(const ui_state_t *s) REENT
    job a step: a row band of static at a time, or the picture when its brightness changes. */
 #define SV_EDGE 3                          /* the outline's width, pixels */
 #define SV_BAND 4                          /* rows of static a step */
-static const CODE uint16_t sv_colors[3 * 8][2] = {      /* by theme, then brightness 0 (gone) to 7: the chain (gray in all), the logo */
+static const CODE uint16_t sv_colors[2 * 8][2] = {      /* green (GRAY uses it too) or red, then brightness 0 (gone) to 7: the chain (gray in all), the logo */
     /* GREEN */ { 0x0000, 0x0000 }, { 0x1082, 0x0120 }, { 0x2965, 0x0240 }, { 0x39E7, 0x0360 }, { 0x528A, 0x0480 }, { 0x6B4D, 0x05A0 }, { 0x7BEF, 0x06C0 }, { 0x94B2, 0x07E0 },
-    /* GRAY */ { 0x0000, 0x0000 }, { 0x1082, 0x18E3 }, { 0x2965, 0x39E7 }, { 0x39E7, 0x5ACB }, { 0x528A, 0x7BCF }, { 0x6B4D, 0x9CD3 }, { 0x7BEF, 0xB5B6 }, { 0x94B2, 0xD6BA },
     /* RED */ { 0x0000, 0x0000 }, { 0x1082, 0x2020 }, { 0x2965, 0x4861 }, { 0x39E7, 0x68A2 }, { 0x528A, 0x90C3 }, { 0x6B4D, 0xB104 }, { 0x7BEF, 0xD945 }, { 0x94B2, 0xF986 },
 };
 static const CODE uint8_t sv_fade[32] = {               /* one cycle: bright, out, gone, back */
@@ -825,7 +816,7 @@ static void saver_step(void) REENT
     sv_t++;
     if (lvl != sv_lvl) {                                 /* a new brightness: the picture, and nothing else this step */
         sv_lvl = lvl;
-        if (lvl) { picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 16u : 0u) + lvl)]); return; }
+        if (lvl) { picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 8u : 0u) + lvl)]); return; }
     }
     lcd_green = 1;
     for (r = 0; r < SV_BAND; r++) saver_row_draw((uint8_t)(sv_row + r));
@@ -865,7 +856,7 @@ void ui_splash_frame(uint8_t n) REENT
     else lvl = 0;
     if (lvl != sv_lvl) {
         sv_lvl = lvl;
-        if (lvl) picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 16u : 0u) + lvl)]);   /* GRAY shows the original green logo */
+        if (lvl) picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 8u : 0u) + lvl)]);   /* GRAY shows the original green logo */
     }
     splash_rows(SP_BAND);
 }
