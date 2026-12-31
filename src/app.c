@@ -54,7 +54,7 @@ static tele_ctx_t XD tctx;                    /* what the telemetry reads (tele.
 
 /* WS3 Unlocked: what the port cells show while charging (B2), the end of a run and the storage reminder */
 #define VIEW_LABEL_MS   1500                  /* the name of a new view stays in the input box this long */
-#define FULL_BEEP_S     3516u                 /* every cell full at 4.20 / 4.35 V: a triple beep each hour (in 1.024 s) */
+#define FULL_BEEP_S     1758u                 /* every cell full at 4.20 / 4.35 V: DONE REMINDER's triple beep every 30 min (in 1.024 s) */
 static uint8_t  XD view, done, sum_frame, sum_div;
 static uint8_t  XD fin_packs;                 /* stats.packs when the finale played: a new cell gets its own, a top-up does not */
 static uint8_t  XD view_lbl_on;               /* the view's name is in the input box (until view_lo) */
@@ -211,6 +211,7 @@ void app_boot(void)
     lcd_init();
     hal_wdt_feed();
     ui_splash();
+    if (settings.pwrbeep) buzz_play(PAT_BOOT);
     for (n = 0; n < UI_SPLASH_FRAMES && input_get() == EV_NONE; n++) { hal_wdt_feed(); ui_splash_frame(n); hal_delay_ms(UI_SPLASH_MS); }   /* about 5 s; any key skips the rest */
     while (input_get() != EV_NONE) ;
     hal_wdt_feed();
@@ -303,7 +304,7 @@ static void menu_leave(void)
 /* the beep and the close for a menu-like mode; MA_DIAG opens the diagnostics (only the menu can) */
 static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
 {
-    if (a == MA_LOCKED) buzz_play(PAT_ERROR);
+    if (a == MA_LOCKED) { if (settings.sound) buzz_play(PAT_ERROR); }   /* a menu's "no" is not an alarm */
     else if (a == MA_DIAG && open) { open(); buzz_play(PAT_KEY); }
     else if (a == MA_EXIT) { leave(); buzz_play(PAT_KEY); }
     else if (a) buzz_play(PAT_KEY);
@@ -465,15 +466,15 @@ static void end_of_run(void)
     if (!full || (busy_ports & 0x7F)) return;        /* a top-up of a cell that sagged keeps `done`: no replay, the 2 h go on */
     if (!done) {                                     /* every cell is full: the finale and the summary */
         done = 1; fin_packs = stats.packs; ask_s = now_s;
-        buzz_play(PAT_FINALE);
+        if (settings.allbeep) buzz_play(PAT_FINALE);
         if (!screen && !cond) summary_open();
         return;
     }
     if (settings.volt > VOLT_4_35) return;
     el_s = now_s; el_s -= ask_s;
     if (el_s < FULL_BEEP_S) return;
-    ask_s = now_s;                                 /* still full an hour on: a reminder */
-    buzz_play(PAT_FINALE);
+    ask_s = now_s;                                 /* still full half an hour on: a reminder */
+    if (settings.remind) buzz_play(PAT_STORE);
 }
 
 void app_pass(void)
@@ -574,13 +575,16 @@ void app_pass(void)
     else chg_pass(&cin, &cout);
 
     if (run && !rail_hold) {
+        static uint8_t XD beep;                      /* this pass's sound: an error wins over a port done */
+        beep = PAT_NONE;
         hal_global(1);
         for (k = 0; k < NPORTS; k++) {
             hal_pwm(k, cout.duty[k]);
             hal_sw(k, cout.sw[k]);
-            if (cout.event[k] == CE_FULL) tele_event(EV_PORT_FULL, k);
-            if (cout.event[k] == CE_FAULT) { buzz_play(PAT_ERROR); tele_event(EV_PORT_FAULT, k); }
+            if (cout.event[k] == CE_FULL) { if (!beep && settings.portbeep) beep = PAT_DONE; tele_event(EV_PORT_FULL, k); }
+            if (cout.event[k] == CE_FAULT) { beep = PAT_ERROR; tele_event(EV_PORT_FAULT, k); }
         }
+        if (beep) buzz_play(beep);                   /* the last port's finale, just below, takes over from this */
     } else if (!rail_hold) {
         outputs_off();
     }

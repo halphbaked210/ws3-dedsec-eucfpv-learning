@@ -42,6 +42,10 @@ void cfg_validate(void)
     settings.bolt = cfg_valid_color(settings.bolt);
     settings.cdone = cfg_valid_color(settings.cdone);
     settings.quad = cfg_valid_color(settings.quad);
+    settings.remind = settings.remind ? 1 : 0;      /* erased = on */
+    settings.pwrbeep = settings.pwrbeep ? 1 : 0;
+    settings.portbeep = settings.portbeep ? 1 : 0;
+    settings.allbeep = settings.allbeep ? 1 : 0;
     settings.sind = settings.sind < 8 ? settings.sind : 0;
     settings.sdone = settings.sdone < 7 ? settings.sdone : 0;
     if (!settings.hv && settings.volt == VOLT_4_35) settings.volt = VOLT_4_20;   /* 4.35 V only once it is allowed */

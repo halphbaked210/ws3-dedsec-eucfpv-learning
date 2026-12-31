@@ -562,21 +562,21 @@ static void s_stats(void)
     CHECK((usb_tx[12] >> 4) == SCR_SUMMARY && stats.packs == 1);                              /* every cell full: the summary */
 }
 
-/* every cell full: a triple beep each hour, no offer on the screen, and B2 does not change the target */
+/* every cell full: a triple beep every 30 minutes, with SOUND off too, no offer on the screen, and B2 does not change the target */
 static int beeping(void) { return S.tone != 0; }
 static void s_store(void)
 {
     double t1, t2;
     sim_attach(0, 4.30, 300);
     S.usb_host = 1;
-    cfg_load(); settings.hv = 1; settings.volt = 1; cfg_save();   /* 4.35 V, allowed in the menu */
+    cfg_load(); settings.hv = 1; settings.volt = 1; settings.sound = 0; settings.remind = 1; cfg_save();   /* 4.35 V, allowed in the menu; SOUND off */
     boot(); start(); run_for(600);
     tap(1); run_for(60);                                                       /* the summary: any key back */
     t1 = time_until(beeping, 2 * 3600);
     run_for(10);
     t2 = time_until(beeping, 2 * 3600);
     printf("  full at 4.35 V: beeps after %.0f s and %.0f s more, screen %u", t1, t2, usb_tx[12] >> 4);
-    CHECK(t1 > 1800 && t1 < 3700 && t2 > 3400 && t2 < 3700);
+    CHECK(t1 > 60 && t1 < 1900 && t2 > 1700 && t2 < 1900);
     CHECK((usb_tx[12] >> 4) != SCR_SUMMARY);
     tap(2); run_for(5);
     printf(", after B2 target index %u\n", settings.volt);

@@ -58,7 +58,7 @@ Planted bugs (`test/mutants.py`) then show that the tests named here really catc
 - **Proof:** `sim:menu_lock` `sim:menu_edit_start` `sim:usb_commands` `unit:test_menu.t_locked` `fuzz`
 
 ### SR-V6: the charger never changes your target by itself
-- **Requirement:** the target voltage changes only when the user sets it; a full set is announced by sound, and no button or
+- **Requirement:** the target voltage changes only when the user sets it; a full set is announced by sound (ALL DONE; DONE REMINDER: every 30 minutes, SOUND off or not), and no button or
   USB command on the finish screen starts a storage run.
 - **Enforced in:** `src/app.c` (the storage offer was removed: storage is VOLTAGE 3.80 / 3.85 in the menu).
 - **Proof:** `sim:store` `sim:storage`

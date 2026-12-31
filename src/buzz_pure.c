@@ -49,10 +49,9 @@ static const CODE uint16_t NOTE[] = { 3185, 3006, 2838, 2678, 2528, 2386, 2252, 
 
 /* ROT: one E minor phrase, plucked (a short note and a gap), with soft static around it.  Every sound is a piece of the phrase. */
 static const CODE uint8_t r_key[]    = { N_B6, 2, END };
-#ifdef NO_DIAG                                  /* the charger's build: the two tunes nothing plays any more are left out */
-#define r_boot r_key
-#define r_store r_key
-#define r_done r_key
+#ifdef NO_DIAG                                  /* the charger's build: BOOT, DONE and STORE have its own tunes */
+static const CODE uint8_t r_boot[]   = { N_C7, 4, R, 2, N_E7, 4, R, 2, N_G7, 6, END };    /* power up: three rising chirps */
+static const CODE uint8_t r_done[]   = { N_B6, 8, R, 8, N_B6, 8, END };                    /* one port done: a double beep */
 #else
 static const CODE uint8_t r_boot[]   = { CRK, 30, N_E6, 12, R, 5, N_B6, 12, R, 5, N_A6, 12, R, 5, N_G6, 12, R, 5, N_FS6, 8, R, 4, N_G6, 8, R, 4, N_E6, 40, CRK, 25, END };
 static const CODE uint8_t r_done[]   = { N_G6, 9, R, 4, N_B6, 9, R, 4, N_E7, 24, CRK, 12, END };
@@ -62,6 +61,8 @@ static const CODE uint8_t r_rail[]   = { N_A7, 6, R, 6, N_A7, 6, R, 6, N_A7, 6, 
 static const CODE uint8_t r_finale[] = { N_E6, 4, N_A6, 7, R, 6, N_E6, 4, N_A6, 7, R, 6, N_G6, 4, N_D7, 20, END };   /* all done: a quick triple beep */
 #ifndef NO_DIAG
 static const CODE uint8_t r_store[]  = { N_B6, 12, R, 7, N_A6, 12, R, 7, N_G6, 12, R, 7, N_E6, 36, CRK, 30, END };
+#else
+#define r_store r_finale                        /* the half-hour reminder: the finale's triple beep, heard with SOUND off */
 #endif
 static const CODE uint8_t r_heart[]  = { N_E5, 5, R, 12, N_E5, 6, END };
 
@@ -71,9 +72,10 @@ static const CODE uint8_t *pos, *start;
 /* active: a melody runs; written last by buzz_play (one byte, atomic), so the 0.5 ms interrupt never reads a half-set melody.  SDCC 4.6
    folds a test of a __code pointer for null to true, which is why the state is not "pos != 0" (found by the 8051 tests). */
 static uint8_t  active, sounding, enabled, crk, rnd;
+static uint8_t  loud;                       /* errors and the reminder sound even with SOUND off */
 static uint16_t left;
 
-void buzz_reset(void) { active = 0; pos = start = 0; left = 0; sounding = 0; enabled = 1; crk = 0; rnd = 0x5A; }
+void buzz_reset(void) { active = 0; pos = start = 0; left = 0; sounding = 0; enabled = 1; loud = 0; crk = 0; rnd = 0x5A; }
 void buzz_enable(uint8_t on) { enabled = on ? 1 : 0; }
 uint8_t buzz_busy(void) { return active; }
 uint16_t buzz_note_count(uint8_t note) { return NOTE[note - 1]; }
@@ -84,6 +86,7 @@ void buzz_play(uint8_t id)
     if (id == PAT_NONE || id >= PAT_COUNT) return;
     start = pos = BANK[id];
     left = 0; crk = 0;
+    loud = id == PAT_ERROR || id == PAT_RAIL_ALARM || id == PAT_STORE;
     active = 1;
 }
 
@@ -95,7 +98,7 @@ uint8_t buzz_tick(void)
     if (crk) {                                                /* crackle: one 10 ms step, a random high note about one step in five */
         crk--; left = 19;
         rnd = (uint8_t)((rnd & 1) ? (rnd >> 1) ^ 0xB8 : rnd >> 1);   /* 8-bit LFSR, all 255 states: shifts only (see below) */
-        if (rnd < 51 && enabled) { sounding = 1; return (uint8_t)(23 + (rnd & 15)); }   /* notes 22..37 (A6..C8), returned as note + 1 */
+        if (rnd < 51 && (enabled | loud)) { sounding = 1; return (uint8_t)(23 + (rnd & 15)); }   /* notes 22..37 (A6..C8), returned as note + 1 */
         sounding = 0; return TONE_OFF;
     }
     n = pos[0];
@@ -107,7 +110,7 @@ uint8_t buzz_tick(void)
        an interrupt between the main loop setting it and using it would corrupt that result.  CI checks the interrupt code for such calls. */
     left = (uint16_t)(((uint16_t)pos[1] << 4) + ((uint16_t)pos[1] << 2) - 1u);
     pos += 2;
-    if (n == R || !enabled) { sounding = 0; return TONE_OFF; }
+    if (n == R || !(enabled | loud)) { sounding = 0; return TONE_OFF; }
     sounding = 1;
     return (uint8_t)(n + 1);
 }
