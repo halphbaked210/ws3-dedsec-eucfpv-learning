@@ -11,7 +11,8 @@ void lcd_wake(void);              /* sleep-out; the panel wants 5 ms before lcd_
 void lcd_reconfig(void);          /* re-send the panel registers (not the picture); see lcd.c */
 void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color);
 extern uint8_t XD lcd_bold;       /* 1: each glyph is inked a pixel wider (into its spacing column), with a plain zero */
-extern uint8_t XD lcd_green;      /* 1: lcd_noise draws its static dim green */
+extern uint16_t XD lcd_cut;       /* colour bits taken out of the empty ports' static, to tint it (0: gray) */
+extern uint8_t XD lcd_green;      /* 1: lcd_noise draws its static dim (splash, screensaver) */
 /* sx, sy: integer stretch of the 6x8 cell.  Characters outside the font draw as space. */
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg);
 
