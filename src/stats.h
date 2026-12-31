@@ -13,9 +13,10 @@
 
 /* resistance grades, mOhm.  Measured at the port pins one second into the charge, so it includes the pack's lead and plug and a
  * little polarisation: compare packs with each other on this charger, not with a lab meter. */
-#define R_TIRED   90
-#define R_RETIRE  150
-enum { RG_NONE = 0, RG_GOOD, RG_TIRED, RG_RETIRE };
+#define R_TIRED   110
+#define R_RETIRE  180              /* from here the end screen says to watch the pack */
+#define R_TRASH   300              /* from here it says to throw the pack out */
+enum { RG_NONE = 0, RG_GOOD, RG_TIRED, RG_RETIRE, RG_TRASH };
 
 typedef struct {
     uint16_t mah[NPORTS];             /* charge put in this fill (top-ups of the same cell included) */

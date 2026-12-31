@@ -56,7 +56,7 @@ uint16_t stats_soc(uint16_t m, uint8_t volt)
 uint8_t stats_grade(uint16_t q)
 {
     if (!q) return RG_NONE;
-    return q < R_TIRED ? RG_GOOD : q < R_RETIRE ? RG_TIRED : RG_RETIRE;
+    return q < R_TIRED ? RG_GOOD : q < R_RETIRE ? RG_TIRED : q < R_TRASH ? RG_RETIRE : RG_TRASH;
 }
 
 void stats_start(void)

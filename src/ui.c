@@ -197,20 +197,32 @@ static void stat_line(uint8_t y, const char *s)
     lcd_text((uint8_t)(110 - slen(s) * 3), y, s, 1, 1, UI_C_NEON, 0x0000);
 }
 
-/* the warning under the numbers in a very small 3 x 5 print (only the glyphs "CHECK Pn" needs), centred on x 110.
- * Each glyph: 15 bits, top row first, left pixel highest. */
-static void tiny(uint8_t y, const char *s, uint16_t fg)
+/* The pack warnings under the numbers: a red can before the ports to throw out, an orange heartbeat line before the ports to
+ * watch.  The symbols are 9 rows, one word a row, left pixel highest. */
+#define W_CAN_W   9
+#define W_LINE_W 13
+#define W_RED    0xF800
+static const CODE uint16_t W_CAN[9] = { 0x0038, 0x01FF, 0x0000, 0x00FE, 0x00AA, 0x00AA, 0x00AA, 0x00AA, 0x00FE };
+static const CODE uint16_t W_LINE[9] = { 0x0000, 0x0100, 0x0100, 0x0280, 0x0280, 0x1CBF, 0x00A0, 0x0040, 0x0000 };
+static uint8_t XD warn_x;                            /* where the next symbol or number goes */
+
+/* one symbol and its port numbers, from warn_x, which is left just past the last number */
+static void warn_group(const CODE uint16_t *rows, uint8_t w, const char *ports, uint8_t n, uint16_t fg)
 {
-    static const CODE char SET[] = "CHEKP123456";
-    static const CODE uint16_t BITS[11] = { 0x7927, 0x5BED, 0x79A7, 0x5BAD, 0x6BA4, 0x2C97, 0x62A7, 0x638E, 0x5BC9, 0x798E, 0x39EF };
-    static uint8_t XD x, i, g, b;
-    x = (uint8_t)(110 - (slen(s) * 4 - 1) / 2);
-    for (i = 0; s[i]; i++, x += 4) {
-        for (g = 0; g < 11 && SET[g] != s[i]; g++) ;
-        if (g == 11) continue;
-        for (b = 0; b < 15; b++)
-            if (BITS[g] & (0x4000 >> b)) lcd_fill((uint8_t)(x + b % 3), (uint8_t)(y + b / 3), 1, 1, fg);
+    static uint8_t XD i, j;
+    static uint16_t XD m;
+    static char XD d[2];
+    for (j = 0; j < 9; j++) {
+        m = (uint16_t)(1u << (uint8_t)(w - 1));
+        for (i = 0; i < w; i++, m >>= 1)
+            if (rows[j] & m) lcd_fill((uint8_t)(warn_x + i), (uint8_t)(58 + j), 1, 1, fg);
     }
+    warn_x += (uint8_t)(w + 3);
+    for (i = 0; i < n; i++, warn_x += 8) {
+        d[0] = ports[i]; d[1] = 0;
+        lcd_text(warn_x, 59, d, 1, 1, fg, 0x0000);
+    }
+    warn_x -= 3;
 }
 
 void ui_summary_part(uint8_t part)
@@ -233,10 +245,19 @@ void ui_summary_part(uint8_t part)
         rim(RIM[logo_th]);
         picture(0, 0, eucfpv_drone, EUCFPV_DRONE_BYTES, DRONE[logo_th]);   /* the quad on its chain, which crosses the line at the top */
     } else {
-        stat_line(22, u_packs);
-        stat_line(36, u_mins);
-        stat_line(50, u_mah);
-        tiny(63, u_warn, UI_C_ERR);
+        static uint8_t XD nt, nw, gap, wide;         /* ports to throw out, ports to watch, and the row's layout */
+        nt = 0; while (u_warn[nt] && u_warn[nt] != '|') nt++;
+        nw = u_warn[nt] ? slen(u_warn + nt + 1) : 0;
+        if (!nt && !nw) { stat_line(22, u_packs); stat_line(36, u_mins); stat_line(50, u_mah); return; }
+        stat_line(17, u_packs); stat_line(30, u_mins); stat_line(43, u_mah);      /* moved up to make room */
+        gap = (uint8_t)(nt + nw) > 4 ? 5 : 8;        /* closer together when there are many numbers */
+        wide = 0;
+        if (nt) wide = (uint8_t)(W_CAN_W + nt * 8);
+        if (nw) wide += (uint8_t)(W_LINE_W + nw * 8);
+        if (nt && nw) wide += gap;
+        warn_x = (uint8_t)(110 - wide / 2);
+        if (nt) { warn_group(W_CAN, W_CAN_W, u_warn, nt, W_RED); warn_x += gap; }
+        if (nw) warn_group(W_LINE, W_LINE_W, u_warn + nt + 1, nw, UI_C_ERR);
     }
 }
 
@@ -539,7 +560,7 @@ static uint8_t view_text(const ui_state_t *s, uint8_t p, char XD *t) REENT
     q = stats.r_mohm[p];                                                   /* UV_HEALTH: the grade, 1 s in 4 the number */
     if (!q) { scopy(t, "--"); return 1; }
     if (s->tphase) { n = fmt_u(t, q); scopy(t + n, "MR"); return 1; }
-    { static const CODE char *const G[] = { "", "GOOD", "TIRED", "RETIRE" }; scopy(t, G[stats_grade(q)]); }
+    { static const CODE char *const G[] = { "", "GOOD", "TIRED", "RETIRE", "BAD" }; scopy(t, G[stats_grade(q)]); }
     return 1;
 }
 

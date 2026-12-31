@@ -334,25 +334,19 @@ static void ports_key(uint8_t ev) { mode_result(portset_event(ev), 0, ports_leav
 
 /* the end of a run (every cell full): its summary, or the offer to take the cells down to the storage voltage */
 static char XD sum_l2[12], sum_big[12], sum_small[10], sum_warn[16];
-#define CHECK_MOHM 200                     /* a full cell reading above this is named on the end screen */
 static void summary_text(void)
 {
-    static uint8_t XD n, p, bad;
+    static uint8_t XD n, p;
     n = fmt_u(sum_l2, stats.packs); strcpy(sum_l2 + n, store_on ? " STORED" : stats.packs == 1 ? " PACK" : " PACKS");
     el_s = now_s; el_s -= run_s; el_s /= 59u;                        /* minutes (59 x 1.024 s) */
     n = fmt_u(sum_small, el_s); strcpy(sum_small + n, " MIN");
     n = fmt_u(sum_big, stats.total_mah); strcpy(sum_big + n, " MAH");
-    bad = 0;
-    for (p = 0; p < NPORTS; p++) if (cout.state[p] == PS_FULL && stats.r_mohm[p] > CHECK_MOHM) bad++;
-    sum_warn[0] = 0;
-    if (!bad) return;
-    strcpy(sum_warn, "CHECK"); n = 5;
-    if (bad > 3) { sum_warn[n++] = ' '; sum_warn[n++] = 'P'; }    /* many: "CHECK P12345" */
-    for (p = 0; p < NPORTS; p++) {
-        if (cout.state[p] != PS_FULL || stats.r_mohm[p] <= CHECK_MOHM) continue;
-        if (bad <= 3) { sum_warn[n++] = ' '; sum_warn[n++] = 'P'; }
-        sum_warn[n++] = (char)('1' + p);
-    }
+    /* the packs to name: the ports to throw out, a '|', the ports to watch ("2|56"; ui.c draws the symbols) */
+    n = 0;
+    for (p = 0; p < NPORTS; p++) if (cout.state[p] == PS_FULL && stats.r_mohm[p] >= R_TRASH) sum_warn[n++] = (char)('1' + p);
+    sum_warn[n++] = '|';
+    for (p = 0; p < NPORTS; p++)
+        if (cout.state[p] == PS_FULL && stats.r_mohm[p] >= R_RETIRE && stats.r_mohm[p] < R_TRASH) sum_warn[n++] = (char)('1' + p);
     sum_warn[n] = 0;
 }
 
