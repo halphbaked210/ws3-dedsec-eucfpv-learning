@@ -38,5 +38,6 @@ void cfg_validate(void)
     settings.ch_off = cfg_valid_ch_off(settings.ch_off);
     settings.usb_off = cfg_valid_usb_off(settings.usb_off);
     settings.theme = cfg_valid_theme(settings.theme);
+    settings.bolt = cfg_valid_theme(settings.bolt);              /* the same 0..2 rule */
     if (!settings.hv && settings.volt == VOLT_4_35) settings.volt = VOLT_4_20;   /* 4.35 V only once it is allowed */
 }

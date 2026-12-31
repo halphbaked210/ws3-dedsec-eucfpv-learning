@@ -85,6 +85,8 @@ static void theme_load(void)
     static uint8_t XD i, k;
     k = settings.theme == 1 ? THV_N : settings.theme == 2 ? 2 * THV_N : 0;
     for (i = 0; i < THV_N; i++) thv[i] = TH[(uint8_t)(k + i)];
+    if (settings.bolt)                       /* one colour for every level: the GREEN theme's orange-red or bright green */
+        for (i = 5; i < THV_N; i++) thv[i] = TH[(uint8_t)((settings.bolt == 1 ? 5 : 13) + ((uint8_t)(i - 5) & 3))];
     logo_th = settings.theme < 3 ? settings.theme : 0;
     idle_bg = settings.theme == 1 ? th(R_BOX) : UI_C_WORK;
     lcd_cut = settings.theme == 1 ? 0 : settings.theme == 2 ? 0x07FF : 0xF81F;   /* the static: green, gray or red */

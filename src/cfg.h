@@ -7,9 +7,9 @@
 #include "board.h"
 
 #define CFG_ADDR     0x0600           /* the last sector of a 2 KB settings area (some units have only 2 KB) */
-#define CFG_LAYOUT   0xB7             /* change it whenever cfg_t or the page changes: an old page then loads the defaults (0xB5: check byte
+#define CFG_LAYOUT   0xB8             /* change it whenever cfg_t or the page changes: an old page then loads the defaults (0xB5: check byte
                                          added; 0xB6: the theme byte became hv, ALLOW 4.35V;
-                                         0xB7: theme added) */
+                                         0xB7: theme added; 0xB8: bolt added) */
 
 typedef struct {
     uint8_t cur;                      /* charge current, iu: 21..91 (0.3..1.3 A) */
@@ -21,6 +21,7 @@ typedef struct {
     uint8_t ch_off;                   /* bit k set: port k sits the run out */
     uint8_t usb_off;                  /* 1 = DISABLE USB POWER: the input bypass (P5.3) is never turned on, see hal_profile */
     uint8_t theme;                    /* the colours: 0 green, 1 gray, 2 red */
+    uint8_t bolt;                     /* the bolt colour: 0 by charge (orange, yellow, green), 1 always orange-red, 2 always green */
 } cfg_t;
 
 extern cfg_t XD settings;
