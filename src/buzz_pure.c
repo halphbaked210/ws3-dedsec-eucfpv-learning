@@ -48,9 +48,14 @@ static const CODE uint16_t NOTE[] = { 3185, 3006, 2838, 2678, 2528, 2386, 2252, 
 #define R    0
 
 /* ROT: one E minor phrase, plucked (a short note and a gap), with soft static around it.  Every sound is a piece of the phrase. */
-static const CODE uint8_t r_boot[]   = { CRK, 30, N_E6, 12, R, 5, N_B6, 12, R, 5, N_A6, 12, R, 5, N_G6, 12, R, 5, N_FS6, 8, R, 4, N_G6, 8, R, 4, N_E6, 40, CRK, 25, END };
 static const CODE uint8_t r_key[]    = { N_B6, 2, END };
+#ifdef NO_DIAG                                  /* the charger's build: the two tunes nothing plays any more are left out */
+#define r_boot r_key
+#define r_done r_key
+#else
+static const CODE uint8_t r_boot[]   = { CRK, 30, N_E6, 12, R, 5, N_B6, 12, R, 5, N_A6, 12, R, 5, N_G6, 12, R, 5, N_FS6, 8, R, 4, N_G6, 8, R, 4, N_E6, 40, CRK, 25, END };
 static const CODE uint8_t r_done[]   = { N_G6, 9, R, 4, N_B6, 9, R, 4, N_E7, 24, CRK, 12, END };
+#endif
 static const CODE uint8_t r_error[]  = { CRK, 15, N_G6, 12, R, 6, N_DS6, 34, END };
 static const CODE uint8_t r_rail[]   = { N_A7, 6, R, 6, N_A7, 6, R, 6, N_A7, 6, R, 18, LOOP };
 static const CODE uint8_t r_finale[] = { N_E6, 4, N_A6, 7, R, 6, N_E6, 4, N_A6, 7, R, 6, N_G6, 4, N_D7, 20, END };   /* all done: a quick triple beep */

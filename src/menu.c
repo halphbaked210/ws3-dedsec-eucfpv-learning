@@ -6,7 +6,7 @@
 #include "cfg.h"
 
 /* items are numbered category by category; CAT_FIRST[c] .. CAT_FIRST[c + 1] - 1 belong to category c (diagnostics is an action, no items) */
-enum { IT_VOLT, IT_CURRENT, IT_HV, IT_ILIM, IT_VMIN, IT_VCUT, IT_LMODE, IT_SOUND, IT_USBOFF, IT_THEME, IT_BOLT, NITEMS };
+enum { IT_VOLT, IT_CURRENT, IT_HV, IT_ILIM, IT_VMIN, IT_VCUT, IT_LMODE, IT_SOUND, IT_USBOFF, IT_THEME, IT_BOLT, IT_CDONE, IT_SIND, IT_SDONE, NITEMS };
 enum { CAT_CHARGE, CAT_LIMITS, CAT_PREFS, CAT_DIAG, NCATS };
 static const uint8_t CAT_FIRST[NCATS + 1] = { IT_VOLT, IT_ILIM, IT_SOUND, NITEMS, NITEMS };
 
@@ -15,11 +15,11 @@ static char XD rowtxt[ROW_COLS + 1];
 static char XD tmp[12];
 
 static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "PREFERENCES", "DIAGNOSTICS" };
-static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "ALLOW 4.35V", "MAX IN AMPS", "MIN IN VOLTS", "BELOW MIN", "REGULATION", "SOUND", "DISABLE USB POWER", "THEME", "BOLT" };
+static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "ALLOW 4.35V", "MAX IN AMPS", "MIN IN VOLTS", "BELOW MIN", "REGULATION", "SOUND", "DISABLE USB POWER", "THEME", "CHARGE ICON", "CHARGE DONE", "STORAGE ICON", "STORAGE DONE" };
 
 /* the setting each item edits, and the largest value of the plain choices (the current and the two limits step by their own rules) */
-static uint8_t XD *const CODE SLOT[NITEMS] = { &settings.volt, &settings.cur, &settings.hv, &settings.ilim, &settings.vmin, &settings.vcut, &settings.lmode, &settings.sound, &settings.usb_off, &settings.theme, &settings.bolt };
-static const CODE uint8_t MAX[NITEMS] = { NVOLTS - 1, 0, 1, 0, 0, 1, LM_NMODES - 1, 2, 1, 2, 2 };
+static uint8_t XD *const CODE SLOT[NITEMS] = { &settings.volt, &settings.cur, &settings.hv, &settings.ilim, &settings.vmin, &settings.vcut, &settings.lmode, &settings.sound, &settings.usb_off, &settings.theme, &settings.bolt, &settings.cdone, &settings.sind, &settings.sdone };
+static const CODE uint8_t MAX[NITEMS] = { NVOLTS - 1, 0, 1, 0, 0, 1, LM_NMODES - 1, 2, 1, 4, 6, 6, 6, 6 };
 
 static uint8_t is_locked(uint8_t it) { return running && (it == IT_VOLT || it == IT_CURRENT || it == IT_HV || it == IT_USBOFF); }
 
@@ -90,6 +90,9 @@ uint8_t menu_event(uint8_t ev)
     return MA_NONE;
 }
 
+/* the colour names every colour setting shares; 0 = the theme's own */
+static const char *const COLOR[7] = { "THEME", "GREEN", "GRAY", "RED", "BLUE", "YELLOW", "PURPLE" };
+
 /* the value of an item as text */
 static void value(uint8_t it)
 {
@@ -99,8 +102,11 @@ static void value(uint8_t it)
     case IT_VOLT: rb_right(sup_volt_name(v), ROW_COLS - 1); break;
     case IT_CURRENT: fmt_a1(tmp, cal_set_to_ma(v)); rb_right(tmp, ROW_COLS - 1); break;
     case IT_SOUND: rb_right(v == 2 ? "HEARTBEAT" : v ? "ON" : "OFF", ROW_COLS - 1); break;
-    case IT_THEME: rb_right(v == 2 ? "RED" : v ? "GRAY" : "GREEN", ROW_COLS - 1); break;
-    case IT_BOLT: rb_right(v == 2 ? "GREEN" : v ? "RED" : "MULTI", ROW_COLS - 1); break;
+    case IT_THEME: rb_right(COLOR[(uint8_t)(v + 1)], ROW_COLS - 1); break;          /* the themes are the first five colours */
+    case IT_BOLT:
+    case IT_SIND: rb_right(v ? COLOR[v] : "MULTI", ROW_COLS - 1); break;
+    case IT_CDONE:
+    case IT_SDONE: rb_right(COLOR[v], ROW_COLS - 1); break;
     case IT_HV:
     case IT_USBOFF: rb_right(v ? "YES" : "NO", ROW_COLS - 1); break;
     case IT_ILIM:
