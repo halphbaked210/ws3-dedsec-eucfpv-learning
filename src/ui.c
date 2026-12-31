@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "layout.h"
 #include "theme.h"
+#include "cfg.h"
 #include "lcd.h"
 #include "cal.h"
 #include "fmt.h"
@@ -42,7 +43,6 @@ static uint8_t XD badge_k[NPORTS];               /* ROT: the port number's colou
 static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at its last visit */
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
-#define UI_C_ERRBG   0x4800                      /* a faulted port's field: dark red */
 #define UI_C_NOENTRY 0xF800                      /* its do-not-enter sign: red, with a white bar */
 #define UI_C_DRAIN   0xFF20                      /* the DRAIN / STORE word: yellow (#ffe600) */
 #define UI_C_LOGOTX  0x2E62                      /* the small name on the end screen, a little darker than the neon (#2dcd10) */
@@ -53,6 +53,37 @@ enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
 #define SAVER_EMPTY  910                         /* below 1.0 V (vu) a port counts as empty */
 static uint16_t XD quiet_n;
 static uint8_t XD saver, saver_row, saver_iset, saver_volt;                        /* counts main-screen steps (one per control pass): the ROT eye animation clock */
+
+/* The three colour themes (PREFERENCES, THEME).  What a theme changes is in thv, loaded when the main screen is laid out: the
+ * accent, the top row's numbers, the field of a working port, of a finished one and of a faulted one, then the bolt's colours
+ * (charging, close to done, nearly there; each dim to full for the breathing).  Red warnings and the yellow STORE stay. */
+#define THV_N 17
+static uint16_t XD thv[THV_N];
+#undef UI_C_NEON
+#undef UI_C_WORK
+#undef UI_C_DONE
+#define UI_C_NEON    thv[0]
+#define UI_C_NUM     thv[1]
+#define UI_C_WORK    thv[2]
+#define UI_C_DONE    thv[3]
+#define UI_C_ERRBG   thv[4]
+static void theme_load(void)
+{
+    static const CODE uint16_t TH[3 * THV_N] = {
+        /* GREEN */
+        0x3FE2, 0xFFFF, 0x0100, 0x07E0, 0x4800,
+        0x71C0, 0xA200, 0xD260, 0xFAC0, 0x7360, 0xA460, 0xD580, 0xFE80, 0x1C21, 0x2561, 0x2EA2, 0x3FE2,
+        /* GRAY */
+        0xD6BA, 0xFFFF, 0x18C3, 0x5F42, 0x4800,
+        0x81A1, 0xAA01, 0xD260, 0xFAC0, 0x8341, 0xAC61, 0xD560, 0xFE80, 0x8410, 0xAD55, 0xD6BA, 0xFFFF,
+        /* RED */
+        0xF986, 0xD8C3, 0x0000, 0x5FE5, 0x6000,
+        0x7140, 0xA1A0, 0xD240, 0xFAC0, 0x72E0, 0xA400, 0xD540, 0xFE80, 0x1B81, 0x2501, 0x2E82, 0x3FE2
+    };
+    static uint8_t XD i, k;
+    k = settings.theme == 1 ? THV_N : settings.theme == 2 ? 2 * THV_N : 0;
+    for (i = 0; i < THV_N; i++) thv[i] = TH[(uint8_t)(k + i)];
+}
 
 static uint8_t box_x(uint8_t i)  { return UI_BOX_X0 + i * UI_BOX_PITCH; }
 static uint8_t cell_y(uint8_t p) { return UI_CELL_Y0 + (p / 3) * UI_CELL_PITCH_Y; }
@@ -291,6 +322,7 @@ static void box(uint8_t b, uint16_t bg) { if (box_bg[b] != bg) box_draw(b, bg); 
 void ui_main_init(void)
 {
     uint8_t b;
+    theme_load();
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
     for (b = 0; b < NPORTS; b++) { last_st[b] = 0xFF; burst[b] = 0; last_cv[b] = 0; pulse[b] = 0; badge_k[b] = 0xFF; was_empty[b] = 0; fill_lvl[b] = FILL_NEW; }
     for (b = 0; b < NBOX; b++) box_draw(b, th(R_BOX));
@@ -385,6 +417,7 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
         else if (s->usb_off && s->tphase) { scopy(t, "NO USB"); col = th(R_GOOD); }   /* 1 s in 4, like the targets in the port cells */
         else { fmt_vin(t, cal_vin_mv(s->vin)); col = s->usb_off ? th(R_GOOD) : th(R_VIN); }
     } else fmt_v2(t, cal_port_mv(s->tgt));
+    if (col == th(R_TEXT) || col == th(R_VIN)) col = UI_C_NUM;   /* the plain numbers take the theme's colour; warnings keep theirs */
     box(e, bg);
     lcd_bold = 1;                                             /* the top row is printed bold */
     /* Tall.  A number is spread out, without its unit: the label says what it is; A word is
@@ -606,16 +639,12 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         if (tint == 2 && (st == PS_CHARGE || st == PS_REST || st == PS_BLEED)) {
             /* the bolt, pause and drain arrow are red-orange, yellow close to done, green nearly there; the bolt and the arrow
              * breathe, dim to bright and back */
-            static const CODE uint16_t PAL[12] = {
-                0x71C0, 0xA200, 0xD260, 0xFAC0,
-                0x7360, 0xA460, 0xD580, 0xFE80,
-                0x1C21, 0x2561, 0x2EA2, 0x3FE2 };
             /* one breath, 3.0 s (a step is 32 passes of 4.5 ms): fully lit for 11 of the 21 steps, then the dip */
             static const CODE uint8_t BREATH[21] = { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 1, 1, 0, 0, 1, 1, 2, 2 };
             static uint8_t XD c;
             c = fill_lvl[p] == FILL_NEW || fill_lvl[p] < 6 ? 0 : fill_lvl[p] == 6 ? 4 : 8;
             c += st == PS_REST ? 3 : BREATH[(uint8_t)((uint8_t)(anim >> 5) % 21u)];
-            fg = PAL[c];
+            fg = thv[(uint8_t)(5 + c)];
         }
         if (st == PS_FAULT) fg = s->blink ? UI_C_NOENTRY : bg;  /* errors blink */
         {
