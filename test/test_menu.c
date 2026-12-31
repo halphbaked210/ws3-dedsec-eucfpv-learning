@@ -58,7 +58,7 @@ static void t_nav(void)
     CHECK(has(menu_text(0), "LIMITS") && has(menu_text(0), "1/4"));
     CHECK(has(menu_text(1), "MAX IN AMPS") && has(menu_text(2), "MIN IN VOLTS") && has(menu_text(3), "BELOW MIN") && has(menu_text(4), "REGULATION"));
     fresh(0); go(C_PREFS, 0);
-    CHECK(has(menu_text(1), "SOUND") && has(menu_text(2), "DISABLE USB POWER") && has(menu_text(2), "NO") && has(menu_text(3), "THEME") && has(menu_text(3), "GREEN") && has(menu_text(0), "1/3"));
+    CHECK(has(menu_text(1), "SOUND") && has(menu_text(2), "DISABLE USB POWER") && has(menu_text(2), "NO") && has(menu_text(3), "THEME") && has(menu_text(3), "GREEN") && has(menu_text(4), "BOLT") && has(menu_text(4), "MULTI") && has(menu_text(0), "1/4"));
     menu_event(BACK); CHECK(menu_text(3)[0] == '>');          /* the cursor returns to the category it came from */
     fresh(0); down(C_DIAG);
     CHECK(menu_event(OK) == MA_DIAG);
