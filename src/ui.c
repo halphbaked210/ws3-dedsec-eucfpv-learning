@@ -45,7 +45,7 @@ static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at i
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
 #define UI_C_NOENTRY 0xF800                      /* its do-not-enter sign: red, with a white bar */
-#define UI_C_DRAIN   0xFF20                      /* the DRAIN / STORE word: yellow (#ffe600) */
+#define UI_C_DRAIN   0xCB80                      /* the DRAIN / STORE word: a dull orange (#c87000), in every theme */
 #define UI_C_BONE    0xFFFF                      /* ROT: the input skull (#e8dcc8) */
 
 /* ROT screensaver: no battery anywhere, nothing running, no key changing anything for SAVER_AFTER control passes (about 3 min) */
@@ -56,7 +56,7 @@ static uint8_t XD saver, saver_row, saver_iset, saver_volt;                     
 
 /* The three colour themes (PREFERENCES, THEME).  What a theme changes is in thv, loaded when the main screen is laid out: the
  * accent, the top row's numbers, the field of a working port, of a finished one and of a faulted one, then the bolt's colours
- * (charging, close to done, nearly there; each dim to full for the breathing).  Red warnings and the yellow STORE stay. */
+ * (charging, close to done, nearly there; each dim to full for the breathing).  Red warnings and the orange STORE stay. */
 #define THV_N 17
 static uint16_t XD thv[THV_N];
 #undef UI_C_NEON
@@ -161,10 +161,11 @@ void ui_summary_set(const char *packs, const char *mins, const char *mah, const 
     u_packs = packs; u_mins = mins; u_mah = mah; u_warn = warn;
 }
 
+static const CODE uint8_t INSET[5] = { 4, 3, 2, 1, 1 };
+
 /* static in the corners of the panel, so they look rounded: the top two, or the bottom two */
 static void corners(uint8_t bottom)
 {
-    static const CODE uint8_t INSET[5] = { 4, 3, 2, 1, 1 };
     static uint8_t XD i, y;
     for (i = 0; i < 5; i++) {
         y = bottom ? (uint8_t)(PN_Y + PN_H - 1 - i) : (uint8_t)(PN_Y + i);
@@ -173,20 +174,37 @@ static void corners(uint8_t bottom)
     }
 }
 
-/* a stats line, centred on x 108 */
-static void stat_line(uint8_t y, const char *s)
+/* the thin line round the panel, where the static ends; its corners follow the static's */
+static void rim(uint16_t c)
 {
-    lcd_text((uint8_t)(108 - slen(s) * 3), y, s, 1, 1, UI_C_NEON, 0x0000);
+    static uint8_t XD i, k;
+    lcd_fill((uint8_t)(PN_X + 4), PN_Y, PN_W - 8, 1, c);
+    lcd_fill((uint8_t)(PN_X + 4), PN_Y + PN_H - 1, PN_W - 8, 1, c);
+    lcd_fill(PN_X, PN_Y + 5, 1, PN_H - 10, c);
+    lcd_fill(PN_X + PN_W - 1, PN_Y + 5, 1, PN_H - 10, c);
+    for (i = 1; i < 5; i++) {
+        k = INSET[i];
+        lcd_fill((uint8_t)(PN_X + k), (uint8_t)(PN_Y + i), 1, 1, c);
+        lcd_fill((uint8_t)(PN_X + PN_W - 1 - k), (uint8_t)(PN_Y + i), 1, 1, c);
+        lcd_fill((uint8_t)(PN_X + k), (uint8_t)(PN_Y + PN_H - 1 - i), 1, 1, c);
+        lcd_fill((uint8_t)(PN_X + PN_W - 1 - k), (uint8_t)(PN_Y + PN_H - 1 - i), 1, 1, c);
+    }
 }
 
-/* the warning under the numbers in a very small 3 x 5 print (only the glyphs "CHECK Pn" needs), centred on x 108.
+/* a stats line, centred on x 110 */
+static void stat_line(uint8_t y, const char *s)
+{
+    lcd_text((uint8_t)(110 - slen(s) * 3), y, s, 1, 1, UI_C_NEON, 0x0000);
+}
+
+/* the warning under the numbers in a very small 3 x 5 print (only the glyphs "CHECK Pn" needs), centred on x 110.
  * Each glyph: 15 bits, top row first, left pixel highest. */
 static void tiny(uint8_t y, const char *s, uint16_t fg)
 {
     static const CODE char SET[] = "CHEKP123456";
     static const CODE uint16_t BITS[11] = { 0x7927, 0x5BED, 0x79A7, 0x5BAD, 0x6BA4, 0x2C97, 0x62A7, 0x638E, 0x5BC9, 0x798E, 0x39EF };
     static uint8_t XD x, i, g, b;
-    x = (uint8_t)(108 - (slen(s) * 4 - 1) / 2);
+    x = (uint8_t)(110 - (slen(s) * 4 - 1) / 2);
     for (i = 0; s[i]; i++, x += 4) {
         for (g = 0; g < 11 && SET[g] != s[i]; g++) ;
         if (g == 11) continue;
@@ -211,16 +229,14 @@ void ui_summary_part(uint8_t part)
         if (part == 5) corners(1);
     } else if (part == 6) {
         static const CODE uint16_t DRONE[3][2] = { { 0x3FE2, 0x94B2 }, { 0x3FE2, 0x94B2 }, { 0xF986, 0x94B2 } };   /* by theme */
-        picture(22, 17, eucfpv_drone, EUCFPV_DRONE_BYTES, DRONE[logo_th]);
-        {                                            /* the chain goes on up to the top edge of the panel */
-            static uint8_t XD r;
-            for (r = PN_Y; r < 17; r++) lcd_fill((uint8_t)(48 + (((uint8_t)(r - 16) & 3) < 2)), r, 1, 1, 0x94B2);
-        }
+        static const CODE uint16_t RIM[3] = { 0x2543, 0x8410, 0x7082 };   /* by theme */
+        rim(RIM[logo_th]);
+        picture(0, 0, eucfpv_drone, EUCFPV_DRONE_BYTES, DRONE[logo_th]);   /* the quad on its chain, which crosses the line at the top */
     } else {
-        stat_line(18, u_packs);
-        stat_line(32, u_mins);
-        stat_line(46, u_mah);
-        tiny(62, u_warn, UI_C_ERR);
+        stat_line(22, u_packs);
+        stat_line(36, u_mins);
+        stat_line(50, u_mah);
+        tiny(63, u_warn, UI_C_ERR);
     }
 }
 
@@ -622,7 +638,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             if (pulse[p]) { pulse[p]--; fg = UI_C_NEON; }
         } else last_cv[p] = 0;
         if (tint) fg = tint == 2 ? UI_C_NEON : tint == 3 ? 0xFFFF : 0x0000;
-        if (tint == 2 && !logo_th) fg = 0x6E0B;   /* GREEN: the battery voltage a little brighter than the rest */
+        if (tint == 2 && !logo_th) fg = 0x656A;   /* GREEN: the battery voltage a little brighter than the rest */
         if (full) scopy(t, "OK  ");
         if (ROT) { put(e, x + 13, y + 2, 2, fg, bg, t); return; }
     } else if (part == 1) {
@@ -637,12 +653,18 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         else scopy(t, NAME[st]);
         if (full && !s->view) { fmt_v2(t, cal_port_mv(s->v[p])); t[4] = 'V'; t[5] = 0; }
         if (tint) fg = tint == 2 ? UI_C_NEON : tint == 3 ? 0xFFFF : 0x0000;
-        if (st == PS_BLEED && !s->ps) {              /* draining: on a storage setting (3.80 or 3.85 V) it says STORE; yellow */
-            if (s->volt == VOLT_3_80 || s->volt == VOLT_3_85) scopy(t, "STORE"); else scopy(t, "DRAIN");
+        if (st == PS_BLEED && !s->ps) {              /* draining: on a storage setting (3.80 or 3.85 V) it says STORAGE; orange */
+            if (s->volt == VOLT_3_80 || s->volt == VOLT_3_85) scopy(t, "STORAGE"); else scopy(t, "DRAIN");
             fg = UI_C_DRAIN;
         }
+        if (ROT) {                                   /* ROT: small, under the eye; from x + 7, so that "STORAGE" (7) fits the cell */
+            static uint8_t XD n;
+            n = slen(t);
+            if (n < 7) { t[n + 1] = 0; for (; n; n--) t[n] = t[n - 1]; t[0] = ' '; }   /* shorter words stay where they were */
+            pad(t, 7);
+            put(e, x + 7, y + 19, 1, fg, bg, t); return;
+        }
         pad(t, 6);
-        if (ROT) { put(e, x + 13, y + 19, 1, fg, bg, t); return; }   /* ROT: small, under the eye */
     } else {
         st &= 7;
         fg = tint == 2 ? UI_C_NEON : tint ? 0x0000 : th(R_DOT0 + st);
