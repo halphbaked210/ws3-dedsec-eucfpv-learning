@@ -58,7 +58,7 @@ static void t_nav(void)
     CHECK(has(menu_text(0), "LIMITS") && has(menu_text(0), "1/4"));
     CHECK(has(menu_text(1), "MAX IN A") && has(menu_text(2), "MIN IN V") && has(menu_text(3), "BELOW MIN") && has(menu_text(4), "REG MODE"));
     fresh(0); go(C_PREFS, 0);
-    CHECK(has(menu_text(1), "SOUND") && has(menu_text(2), "USB OFF") && has(menu_text(2), "NO") && has(menu_text(3), "THEME") && has(menu_text(3), "GREEN") && has(menu_text(4), "CHG ICON") && has(menu_text(4), "MULTI") && has(menu_text(5), "CHG DONE") && has(menu_text(5), "THEME") && has(menu_text(6), "STOR ICON") && has(menu_text(7), "STOR DONE") && has(menu_text(0), "1/7"));
+    CHECK(has(menu_text(1), "SOUND") && has(menu_text(2), "USB OFF") && has(menu_text(2), "NO") && has(menu_text(3), "THEME") && has(menu_text(3), "GREEN") && has(menu_text(4), "QUAD") && has(menu_text(4), "THEME") && has(menu_text(5), "CHG ICON") && has(menu_text(5), "MULTI") && has(menu_text(6), "CHG DONE") && has(menu_text(6), "THEME") && has(menu_text(7), "STOR ICON") && has(menu_text(8), "STOR DONE") && has(menu_text(0), "1/8"));
     menu_event(BACK); CHECK(menu_text(3)[0] == '>');          /* the cursor returns to the category it came from */
     fresh(0); down(C_DIAG);
     CHECK(menu_event(OK) == MA_DIAG);

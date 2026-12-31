@@ -19,7 +19,7 @@ uint8_t cfg_valid_hv(uint8_t raw) { return raw != 0; }     /* allowed unless swi
 uint8_t cfg_valid_ch_cur(uint8_t raw) { return cal_cur_valid(raw) ? raw : 0; }
 uint8_t cfg_valid_ch_off(uint8_t raw) { return raw < (1u << NPORTS) ? raw : 0; }
 uint8_t cfg_valid_usb_off(uint8_t raw) { return raw == 1; }
-uint8_t cfg_valid_theme(uint8_t raw) { return raw < 5 ? raw : 0; }
+uint8_t cfg_valid_theme(uint8_t raw) { return raw < 6 ? raw : 0; }
 uint8_t cfg_valid_color(uint8_t raw) { return raw < 7 ? raw : 0; }
 
 cfg_t XD settings;
@@ -41,7 +41,8 @@ void cfg_validate(void)
     settings.theme = cfg_valid_theme(settings.theme);
     settings.bolt = cfg_valid_color(settings.bolt);
     settings.cdone = cfg_valid_color(settings.cdone);
-    settings.sind = settings.sind < 4 ? settings.sind : 0;
-    settings.sdone = settings.sdone < 3 ? settings.sdone : 0;
+    settings.quad = cfg_valid_color(settings.quad);
+    settings.sind = settings.sind < 8 ? settings.sind : 0;
+    settings.sdone = settings.sdone < 7 ? settings.sdone : 0;
     if (!settings.hv && settings.volt == VOLT_4_35) settings.volt = VOLT_4_20;   /* 4.35 V only once it is allowed */
 }

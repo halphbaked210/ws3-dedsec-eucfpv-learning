@@ -43,7 +43,6 @@ static uint8_t XD was_empty[NPORTS];             /* ROT: the port was empty at i
 static uint8_t XD hdr_icon[3];                   /* the header icon on screen (sprite and colour), 0 = not drawn */
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
 #define UI_C_NOENTRY 0xF800                      /* its do-not-enter sign: red, with a white bar */
-#define UI_C_DRAIN   0x2C9F                      /* the STORAGE word when STORAGE ICON is MULTI: blue */
 #define UI_C_BONE    0xFFFF                      /* ROT: the input skull (#e8dcc8) */
 
 /* ROT screensaver: no battery anywhere, nothing running, no key changing anything for SAVER_AFTER control passes (about 3 min) */
@@ -73,29 +72,42 @@ static const CODE uint16_t ONE[24] = { 0x1C21, 0x2561, 0x2EA2, 0x3FE2, 0x630C, 0
 static const CODE uint16_t FIELD[6] = { 0x07E0, 0xD6BA, 0xE0C3, 0x2C9F, 0xFF40, 0xA13F };
 /* STORAGE INDICATOR's arrow: three chevrons, 14 x 14 */
 static const CODE uint8_t chevron_bits[28] = { 0x30, 0x30, 0x38, 0x70, 0x1C, 0xE0, 0x0F, 0xC0, 0x07, 0x80, 0x30, 0x30, 0x38, 0x70, 0x1C, 0xE0, 0x0F, 0xC0, 0x37, 0xB0, 0x38, 0x70, 0x1C, 0xE0, 0x0F, 0xC0, 0x07, 0x80 };
+/* the quad's colours, brightness 1..7 each: QUAD in PREFS */
+static const CODE uint16_t QUAD[6 * 7] = {
+    /* GREEN */ 0x0120, 0x0240, 0x0360, 0x0480, 0x05A0, 0x06C0, 0x07E0,
+    /* GRAY */ 0x2104, 0x39E7, 0x5AEB, 0x7BCF, 0x9CD3, 0xB5B6, 0xD6BA,
+    /* RED */ 0x2020, 0x4861, 0x68A2, 0x90C3, 0xB104, 0xD945, 0xF986,
+    /* BLUE */ 0x08A4, 0x0949, 0x11ED, 0x1AB2, 0x2356, 0x23FB, 0x2C9F,
+    /* YELLOW */ 0x2100, 0x4A20, 0x6B20, 0x9420, 0xB520, 0xDE40, 0xFF40,
+    /* PURPLE */ 0x1824, 0x3069, 0x488D, 0x58B2, 0x70D6, 0x891B, 0xA13F,
+};
+static uint8_t XD quad_c;                   /* 0..5: green, gray, red, blue, yellow, purple */
 static void theme_load(void)
 {
-    static const CODE uint16_t CUT[5] = { 0xF81F, 0x0000, 0x07FF, 0xFFE0, 0x001F };
-    static const CODE uint16_t BASE[5 * 5] = {
+    static const CODE uint16_t CUT[6] = { 0xF81F, 0x0000, 0x07FF, 0xFFE0, 0x001F, 0x07E0 };
+    static const CODE uint16_t BASE[6 * 5] = {
         /* GREEN */ 0x54C9, 0x1540, 0x0100, 0x07E0, 0x4800,
         /* GRAY */ 0xD6BA, 0xFFFF, 0x18C3, 0x5F42, 0x4800,
         /* RED */ 0xC104, 0xD8C3, 0x0000, 0xE0C3, 0x5A00,
         /* BLUE */ 0x3C7A, 0x4D5F, 0x0006, 0x2C9F, 0x4800,
-        /* YELLOW */ 0xCE60, 0xFF20, 0x18C0, 0xFF40, 0x4800
+        /* YELLOW */ 0xCE60, 0xFF20, 0x18C0, 0xFF40, 0x4800,
+        /* PURPLE */ 0x89DA, 0xB2BF, 0x1003, 0xA13F, 0x4800
     };
     static const CODE uint16_t RAMP[3 * (THV_N - 5)] = {
-        /* GREEN, BLUE and YELLOW */ 0x71C0, 0xA200, 0xD260, 0xFAC0, 0x7360, 0xA460, 0xD580, 0xFE80, 0x1C21, 0x2561, 0x2EA2, 0x3FE2,
+        /* GREEN, BLUE, YELLOW and PURPLE */ 0x71C0, 0xA200, 0xD260, 0xFAC0, 0x7360, 0xA460, 0xD580, 0xFE80, 0x1C21, 0x2561, 0x2EA2, 0x3FE2,
         /* GRAY */ 0x81A1, 0xAA01, 0xD260, 0xFAC0, 0x8341, 0xAC61, 0xD560, 0xFE80, 0x2402, 0x2D42, 0x36A2, 0x3FE2,
         /* RED */ 0x7140, 0xA1A0, 0xD240, 0xFAC0, 0x72E0, 0xA400, 0xD540, 0xFE80, 0x1A80, 0x2380, 0x3480, 0x3D80
     };
     static uint8_t XD i, k, r;
     logo_th = settings.theme;
+    /* THEME: GRAY keeps the green quad */
+    quad_c = settings.quad ? (uint8_t)(settings.quad - 1) : logo_th < 2 ? 0 : logo_th;
     k = (uint8_t)(logo_th * 5);
     r = logo_th < 3 ? (uint8_t)(logo_th * (THV_N - 5)) : 0;
     for (i = 0; i < 5; i++) thv[i] = BASE[(uint8_t)(k + i)];
     for (i = 0; i < THV_N - 5; i++) thv[(uint8_t)(5 + i)] = RAMP[(uint8_t)(r + i)];
     idle_bg = settings.theme == 1 ? th(R_BOX) : UI_C_WORK;
-    lcd_cut = CUT[logo_th];                  /* the static: green, gray, red, blue or yellow */
+    lcd_cut = CUT[logo_th];                  /* the static: green, gray, red, blue, yellow or purple */
 }
 
 static uint8_t box_x(uint8_t i)  { return UI_BOX_X0 + i * UI_BOX_PITCH; }
@@ -145,14 +157,15 @@ static void centered(uint8_t y, const char *text, uint8_t sx, uint8_t sy, uint16
 #define ROT (th_get() == TH_ROT)
 
 /* A picture packed by tools/gen_eucfpv.py, at x0,y0: two bytes a run (colour and x; rows down and width) */
-static void picture(uint8_t x0, uint8_t y0, const CODE uint8_t *art, uint16_t n, const CODE uint16_t *colors) REENT
+static uint16_t XD pic_c[2];                /* a picture's two colours: the chain, the logo */
+static void picture(uint8_t x0, uint8_t y0, const CODE uint8_t *art, uint16_t n) REENT
 {
     static uint16_t XD i;
     static uint8_t XD w;
     for (i = 0; i < n; i += 2) {
         y0 += art[i + 1] >> 6;
         w = art[i + 1] & 63;
-        if (w) lcd_fill((uint8_t)(x0 + (art[i] & 127)), y0, w, 1, colors[art[i] >> 7]);
+        if (w) lcd_fill((uint8_t)(x0 + (art[i] & 127)), y0, w, 1, pic_c[art[i] >> 7]);
     }
 }
 
@@ -248,10 +261,11 @@ void ui_summary_part(uint8_t part)
         if (part == 2) corners(0);
         if (part == 5) corners(1);
     } else if (part == 6) {
-        static const CODE uint16_t DRONE[5][2] = { { 0x3FE2, 0x94B2 }, { 0x3FE2, 0x94B2 }, { 0xF986, 0x94B2 }, { 0x2C9F, 0x94B2 }, { 0xFF40, 0x94B2 } };   /* by theme */
-        static const CODE uint16_t RIM[5] = { 0x2543, 0x8410, 0x7082, 0x1AB3, 0x8400 };   /* by theme */
+        static const CODE uint16_t RIM[6] = { 0x2543, 0x8410, 0x7082, 0x1AB3, 0x8400, 0x6013 };   /* by theme */
         rim(RIM[logo_th]);
-        picture(0, 0, eucfpv_drone, EUCFPV_DRONE_BYTES, DRONE[logo_th]);   /* the quad on its chain, which crosses the line at the top */
+        pic_c[1] = 0x94B2;                          /* this picture has them the other way round: 0 the quad, 1 the chain */
+        pic_c[0] = quad_c ? QUAD[(uint8_t)(quad_c * 7u + 6u)] : 0x3FE2;   /* green: the neon of the first theme */
+        picture(0, 0, eucfpv_drone, EUCFPV_DRONE_BYTES);   /* the quad on its chain, which crosses the line at the top */
     } else {
         static uint8_t XD nt, nw, gap, wide;         /* ports to throw out, ports to watch, and the row's layout */
         nt = 0; while (u_warn[nt] && u_warn[nt] != '|') nt++;
@@ -598,7 +612,7 @@ static void element(const ui_state_t *s, uint8_t e) REENT
     bg = tint == 1 ? UI_C_DONE : tint == 2 ? UI_C_WORK : tint == 3 ? UI_C_ERRBG : idle_bg;
     if (tint == 1) {                             /* a full port: CHARGE DONE's colour, or at storage voltage STORAGE DONE's */
         static uint8_t XD done;
-        done = s->volt != VOLT_3_80 && s->volt != VOLT_3_85 ? settings.cdone : settings.sdone ? (uint8_t)(settings.sdone * 2 + 2) : 0;
+        done = s->volt != VOLT_3_80 && s->volt != VOLT_3_85 ? settings.cdone : settings.sdone;
         if (done) bg = FIELD[(uint8_t)(done - 1)];
     }
     if (!s->ps) {
@@ -686,9 +700,9 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             if (s->volt == VOLT_3_80 || s->volt == VOLT_3_85) scopy(t, "STORAGE"); else scopy(t, "DRAIN");
             {
                 static uint8_t XD sr;
-                sr = (uint8_t)(settings.sind << 1);
-                if (settings.sind == 1) sr = (uint8_t)(settings.theme + 1);
-                fg = UI_C_DRAIN;                                    /* the word on MULTI */
+                sr = settings.sind;                                 /* 0 MULTI, 1 THEME, 2.. the colours */
+                if (sr == 1) sr = (uint8_t)(settings.theme + 1); else if (sr) sr--;
+                fg = FIELD[settings.theme];                         /* the word on MULTI: the theme's colour */
                 if (sr) fg = ONE[(uint8_t)((uint8_t)(sr << 2) - 1)];    /* a locked colour: the word matches */
             }
         }
@@ -713,8 +727,8 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             /* a colour locked in PREFERENCES: draining, and resting on a storage setting, follow STORAGE INDICATOR; else CHARGE's */
             static uint8_t XD one;
             if (st == PS_BLEED || (st == PS_REST && (s->volt == VOLT_3_80 || s->volt == VOLT_3_85))) {
-                one = (uint8_t)(settings.sind << 1);
-                if (settings.sind == 1) one = (uint8_t)(settings.theme + 1);
+                one = settings.sind;
+                if (one == 1) one = (uint8_t)(settings.theme + 1); else if (one) one--;
             } else one = settings.bolt;
             fg = one ? ONE[(uint8_t)((uint8_t)((uint8_t)(one - 1) << 2) + (c & 3))] : thv[(uint8_t)(5 + c)];
         }
@@ -773,16 +787,21 @@ static uint8_t quiet(const ui_state_t *s) REENT
    job a step: a row band of static at a time, or the picture when its brightness changes. */
 #define SV_EDGE 3                          /* the outline's width, pixels */
 #define SV_BAND 4                          /* rows of static a step */
-static const CODE uint16_t sv_colors[2 * 8][2] = {      /* green (GRAY uses it too) or red, then brightness 0 (gone) to 7: the chain (gray in all), the logo */
-    /* GREEN */ { 0x0000, 0x0000 }, { 0x1082, 0x0120 }, { 0x2965, 0x0240 }, { 0x39E7, 0x0360 }, { 0x528A, 0x0480 }, { 0x6B4D, 0x05A0 }, { 0x7BEF, 0x06C0 }, { 0x94B2, 0x07E0 },
-    /* RED */ { 0x0000, 0x0000 }, { 0x1082, 0x2020 }, { 0x2965, 0x4861 }, { 0x39E7, 0x68A2 }, { 0x528A, 0x90C3 }, { 0x6B4D, 0xB104 }, { 0x7BEF, 0xD945 }, { 0x94B2, 0xF986 },
-};
 static const CODE uint8_t sv_fade[32] = {               /* one cycle: bright, out, gone, back */
     7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,  6, 5, 4, 3, 2, 1,  0, 0, 0, 0,  1, 2, 3, 4, 5, 6,
 };
 static uint16_t XD sv_i;                   /* the first run of the picture that can reach the row being drawn */
 static uint8_t XD sv_y, sv_row, sv_t, sv_lvl;           /* that walk's row; the next row; the fade's clock and brightness */
 static uint8_t XD sv_mask[LCD_PX_W];       /* a row: 0 static, 1 outline, 2 the picture (left as it is) */
+
+/* the big logo at brightness 1..7, in the quad's colour; the chain stays gray */
+static void logo_draw(uint8_t lvl)
+{
+    static const CODE uint16_t CHAIN[7] = { 0x1082, 0x2965, 0x39E7, 0x528A, 0x6B4D, 0x7BEF, 0x94B2 };
+    pic_c[0] = CHAIN[(uint8_t)(lvl - 1)];
+    pic_c[1] = QUAD[(uint8_t)(quad_c * 7u + lvl - 1u)];
+    picture(16, 0, eucfpv_art, EUCFPV_BYTES);
+}
 
 static void saver_row_draw(uint8_t y) REENT
 {
@@ -822,7 +841,7 @@ static void saver_step(void) REENT
     sv_t++;
     if (lvl != sv_lvl) {                                 /* a new brightness: the picture, and nothing else this step */
         sv_lvl = lvl;
-        if (lvl) { picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 8u : 0u) + lvl)]); return; }
+        if (lvl) { logo_draw(lvl); return; }
     }
     lcd_green = 1;
     for (r = 0; r < SV_BAND; r++) saver_row_draw((uint8_t)(sv_row + r));
@@ -862,7 +881,7 @@ void ui_splash_frame(uint8_t n) REENT
     else lvl = 0;
     if (lvl != sv_lvl) {
         sv_lvl = lvl;
-        if (lvl) picture(16, 0, eucfpv_art, EUCFPV_BYTES, sv_colors[(uint8_t)((logo_th == 2 ? 8u : 0u) + lvl)]);   /* GRAY shows the original green logo */
+        if (lvl) logo_draw(lvl);
     }
     splash_rows(SP_BAND);
 }
