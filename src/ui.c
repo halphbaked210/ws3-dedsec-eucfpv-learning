@@ -466,14 +466,8 @@ static const CODE uint8_t top_digit[11][14] = {
 static uint8_t XD top_mark;                  /* beside the amps: 0 nothing, 1 the bolt (charging), 2 the chevron (a storage run) */
 static void run_mark(const ui_state_t *s) REENT
 {
-    static uint8_t XD p, st;
-    top_mark = 0;
-    if (!s->run) return;
-    for (p = 0; p < NPORTS; p++) {                /* a port still being worked on: testing, charging, resting or draining */
-        st = s->state[p];
-        if (st == PS_PROBE || st == PS_CHARGE || st == PS_REST || st == PS_BLEED) top_mark = 1;
-    }
-    if (top_mark && (s->volt == VOLT_3_80 || s->volt == VOLT_3_85)) top_mark = 2;
+    top_mark = 0;                                 /* shown for the whole run, empty ports too: a cell plugged in now will be charged */
+    if (s->run) top_mark = s->volt == VOLT_3_80 || s->volt == VOLT_3_85 ? 2 : 1;
 }
 
 static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
