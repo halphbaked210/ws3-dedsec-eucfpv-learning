@@ -321,7 +321,8 @@ static void t_stats(void)
     int k;
     CHECK(stats_soc(3270, 0) == 0 && stats_soc(4200, 0) == 1000 && stats_soc(3800, 0) == 400 && stats_soc(4350, 1) == 1000);
     CHECK(stats_soc(3820, 0) == 450);                                   /* halfway between 3.80 V (40 %) and 3.84 V (50 %) */
-    CHECK(stats_grade(0) == RG_NONE && stats_grade(50) == RG_GOOD && stats_grade(100) == RG_TIRED && stats_grade(200) == RG_RETIRE);
+    CHECK(stats_grade(0) == RG_NONE && stats_grade(50) == RG_GOOD && stats_grade(100) == RG_GOOD && stats_grade(110) == RG_TIRED && stats_grade(179) == RG_TIRED);
+    CHECK(stats_grade(180) == RG_RETIRE && stats_grade(299) == RG_RETIRE && stats_grade(300) == RG_TRASH && stats_grade(999) == RG_TRASH);
     stats_start();
     for (k = 1; k < NPORTS; k++) stats_in.state[k] = PS_IDLE;
     st_feed(PS_IDLE, 0, 0, 2);
