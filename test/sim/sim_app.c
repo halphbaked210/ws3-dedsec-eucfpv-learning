@@ -747,7 +747,7 @@ static void s_stop_any_screen(void)
     both(1.0); run_for(10.5);                                     /* port settings closed (BACK, then its 10 s timeout) */
     if (!S.pwm[0]) start();
     run_for(5);
-    both(0.12); tap(2); tap(2); tap(2); both(0.12);               /* menu, DIAGNOSTICS, page 1 */
+    both(0.12); tap(2); tap(2); tap(2); tap(2); both(0.12);       /* menu, DIAGNOSTICS, page 1 */
     r &= S.pwm[0] > 0;
     S.btn1 = 1; run_for(1.5); S.btn1 = 0; run_for(0.5);
     c = !S.pwm[0];
