@@ -31,13 +31,13 @@ static void cancel(void) { menu_event(BACK); }
 static int has(const char *row, const char *s) { return strstr(row, s) != 0; }
 /* from a fresh menu: open category `c` and put the cursor on its item `i` */
 static void go(int c, int i) { down(c); menu_event(OK); down(i); }
-enum { C_CHARGE, C_LIMITS, C_PREFS, C_SOUNDS, C_DIAG };
+enum { C_CHARGE, C_LIMITS, C_COLORS, C_SOUNDS, C_DIAG };
 
 static void t_nav(void)
 {
     fresh(0);
     CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/5") && has(menu_text(0), "HOLD:SAVE"));
-    CHECK(has(menu_text(1), "CHARGING") && has(menu_text(2), "LIMITS") && has(menu_text(3), "PREFS") && has(menu_text(4), "SOUNDS") && has(menu_text(5), "DIAGNOSTICS"));
+    CHECK(has(menu_text(1), "CHARGING") && has(menu_text(2), "LIMITS") && has(menu_text(3), "COLORS") && has(menu_text(4), "SOUNDS") && has(menu_text(5), "DIAGNOSTICS"));
     CHECK(menu_text(1)[0] == '>' && menu_text(2)[0] == ' ' && menu_text(6)[0] == ' ');
     menu_event(LEFT_SHORT);                                   /* up from the first category: wraps to the last */
     CHECK(has(menu_text(0), "5/5") && menu_text(5)[0] == '>');
@@ -47,9 +47,9 @@ static void t_nav(void)
 
     fresh(0);
     CHECK(menu_event(OK) == MA_CHANGED);                      /* open CHARGING */
-    CHECK(has(menu_text(0), "CHARGING") && has(menu_text(0), "1/3") && has(menu_text(0), "HOLD:BACK"));
-    CHECK(has(menu_text(1), "VOLTAGE") && has(menu_text(2), "CURRENT") && has(menu_text(3), "ALLOW 4.35V") && has(menu_text(3), "NO"));
-    menu_event(LEFT_SHORT); CHECK(has(menu_text(0), "3/3"));  /* wraps inside the category too */
+    CHECK(has(menu_text(0), "CHARGING") && has(menu_text(0), "1/4") && has(menu_text(0), "HOLD:BACK"));
+    CHECK(has(menu_text(1), "VOLTAGE") && has(menu_text(2), "CURRENT") && has(menu_text(3), "ALLOW 4.35V") && has(menu_text(3), "NO") && has(menu_text(4), "USB OFF"));
+    menu_event(LEFT_SHORT); CHECK(has(menu_text(0), "4/4"));  /* wraps inside the category too */
     CHECK(menu_event(BACK) == MA_CHANGED);                    /* back to the categories, the cursor on CHARGING */
     CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/5") && menu_text(1)[0] == '>');
     CHECK(menu_event(BACK) == MA_EXIT);                       /* BACK at the top closes the menu */
@@ -57,12 +57,12 @@ static void t_nav(void)
     fresh(0); go(C_LIMITS, 0);
     CHECK(has(menu_text(0), "LIMITS") && has(menu_text(0), "1/4"));
     CHECK(has(menu_text(1), "MAX IN A") && has(menu_text(2), "MIN IN V") && has(menu_text(3), "BELOW MIN") && has(menu_text(4), "REG MODE"));
-    fresh(0); go(C_PREFS, 0);
-    CHECK(has(menu_text(1), "USB OFF") && has(menu_text(1), "NO") && has(menu_text(2), "THEME") && has(menu_text(2), "GREEN") && has(menu_text(3), "QUAD") && has(menu_text(4), "CHG ICON") && has(menu_text(4), "MULTI") && has(menu_text(5), "CHG DONE") && has(menu_text(6), "STOR ICON") && has(menu_text(7), "STOR DONE") && has(menu_text(0), "1/7"));
+    fresh(0); go(C_COLORS, 0);
+    CHECK(has(menu_text(1), "THEME") && has(menu_text(1), "GREEN") && has(menu_text(2), "QUAD") && has(menu_text(3), "CHG ICON") && has(menu_text(3), "MULTI") && has(menu_text(4), "CHG DONE") && has(menu_text(5), "STOR ICON") && has(menu_text(6), "STOR DONE") && has(menu_text(0), "1/6"));
     fresh(0); settings.portbeep = 1; settings.allbeep = 0; settings.remind = 1; settings.pwrbeep = 0; go(C_SOUNDS, 0);
     CHECK(has(menu_text(1), "SOUND") && has(menu_text(1), "ON") && has(menu_text(2), "PORT DONE") && has(menu_text(2), "ON") && has(menu_text(3), "ALL DONE") && has(menu_text(3), "OFF"));
     CHECK(has(menu_text(4), "DONE REMINDER") && has(menu_text(4), "ON") && has(menu_text(5), "POWER UP") && has(menu_text(5), "OFF") && has(menu_text(0), "1/5"));
-    fresh(0); go(C_PREFS, 0);
+    fresh(0); go(C_COLORS, 0);
     menu_event(BACK); CHECK(menu_text(3)[0] == '>');          /* the cursor returns to the category it came from */
     fresh(0); down(C_DIAG);
     CHECK(menu_event(OK) == MA_DIAG);
@@ -124,9 +124,9 @@ static void t_locked(void)
     more(1); CHECK(settings.ilim == 5);
     CHECK(has(menu_text(1), "0.5A"));
     confirm();
-    menu_event(BACK); down(1); menu_event(OK);                                     /* PREFS */
+    menu_event(BACK); menu_event(LEFT_SHORT); menu_event(OK); down(3);             /* CHARGING */
     CHECK(menu_event(OK) == MA_LOCKED && settings.usb_off == 0);                   /* DISABLE USB POWER: not while charging */
-    menu_event(BACK); down(1); menu_event(OK);                                     /* sound too */
+    menu_event(BACK); down(3); menu_event(OK);                                     /* SOUNDS */
     CHECK(menu_event(OK) == MA_CHANGED && menu_editing());
     less(1); CHECK(settings.sound == 0 && has(menu_text(1), "OFF"));
     confirm();
@@ -173,10 +173,10 @@ static void t_limits(void)
 
 static void t_usb(void)
 {
-    fresh(0); go(C_PREFS, 0);                                                      /* DISABLE USB POWER */
-    CHECK(has(menu_text(1), "USB OFF") && has(menu_text(1), "NO") && settings.usb_off == 0);
+    fresh(0); go(C_CHARGE, 3);                                                     /* DISABLE USB POWER */
+    CHECK(has(menu_text(4), "USB OFF") && has(menu_text(4), "NO") && settings.usb_off == 0);
     edit();
-    more(1); CHECK(settings.usb_off == 1 && has(menu_text(1), "YES"));
+    more(1); CHECK(settings.usb_off == 1 && has(menu_text(4), "YES"));
     more(1); CHECK(settings.usb_off == 1);                                         /* two choices only */
     cancel(); CHECK(settings.usb_off == 0);
     edit(); more(1); confirm(); CHECK(settings.usb_off == 1);

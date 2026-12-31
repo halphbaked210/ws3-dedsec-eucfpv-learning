@@ -72,7 +72,7 @@ static const CODE uint16_t ONE[24] = { 0x1C21, 0x2561, 0x2EA2, 0x3FE2, 0x630C, 0
 static const CODE uint16_t FIELD[6] = { 0x07E0, 0xD6BA, 0xE0C3, 0x2C9F, 0xFF40, 0xA13F };
 /* STORAGE INDICATOR's arrow: three chevrons, 14 x 14 */
 static const CODE uint8_t chevron_bits[28] = { 0x30, 0x30, 0x38, 0x70, 0x1C, 0xE0, 0x0F, 0xC0, 0x07, 0x80, 0x30, 0x30, 0x38, 0x70, 0x1C, 0xE0, 0x0F, 0xC0, 0x37, 0xB0, 0x38, 0x70, 0x1C, 0xE0, 0x0F, 0xC0, 0x07, 0x80 };
-/* the quad's colours, brightness 1..7 each: QUAD in PREFS */
+/* the quad's colours, brightness 1..7 each: QUAD in COLORS */
 static const CODE uint16_t QUAD[6 * 7] = {
     /* GREEN */ 0x0120, 0x0240, 0x0360, 0x0480, 0x05A0, 0x06C0, 0x07E0,
     /* GRAY */ 0x2104, 0x39E7, 0x5AEB, 0x7BCF, 0x9CD3, 0xB5B6, 0xD6BA,
@@ -463,9 +463,22 @@ static const CODE uint8_t top_digit[11][14] = {
     { 0x78, 0xFC, 0xCC, 0xCC, 0xCC, 0xCC, 0xFC, 0xFC, 0x0C, 0x0C, 0x0C, 0x0C, 0xFC, 0x78 },
     { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60, 0x60 },
 };
+static uint8_t XD top_mark;                  /* beside the amps: 0 nothing, 1 the bolt (charging), 2 the chevron (a storage run) */
+static void run_mark(const ui_state_t *s) REENT
+{
+    static uint8_t XD p, st;
+    top_mark = 0;
+    if (!s->run) return;
+    for (p = 0; p < NPORTS; p++) {                /* a port still being worked on: testing, charging, resting or draining */
+        st = s->state[p];
+        if (st == PS_PROBE || st == PS_CHARGE || st == PS_REST || st == PS_BLEED) top_mark = 1;
+    }
+    if (top_mark && (s->volt == VOLT_3_80 || s->volt == VOLT_3_85)) top_mark = 2;
+}
+
 static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
 {
-    static uint8_t XD n, i, x, pitch, num, all;
+    static uint8_t XD n, i, x, pitch, num, all, was;
     static char XD c[2];
     static const CODE char *const ALARM[] = { "", "VIN!", "VCC!", "RAIL!", "", "V LIM!", "HOT!" };   /* by STOP_*; 6 characters at most */
     uint16_t col = th(R_TEXT), bg = th(R_BG);
@@ -476,8 +489,9 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
             else { scopy(t, "PORT "); t[5] = (char)('1' + s->sel); t[6] = 0; }
         } else scopy(t, s->ps == 2 ? "- + OK" : "< > OK");
     } else if (e == 0) {
+        was = top_mark; run_mark(s);
         fmt_a1(t, cal_set_to_ma(s->iset));
-        if (s->mixed) { uint8_t n = slen(t); t[n] = '*'; t[n + 1] = 0; }
+        if (s->mixed && !top_mark) { uint8_t n = slen(t); t[n] = '*'; t[n + 1] = 0; }
     } else if (e == 1) {
         static const CODE char *const VIEW[] = { "AMPS", "MAH IN", "ETA", "HEALTH" };   /* by UV_* */
         if (s->alarm) { scopy(t, ALARM[s->alarm]); col = th(R_WARN); }
@@ -508,6 +522,11 @@ static void header(const ui_state_t *s, uint8_t e, char XD *t) REENT
             lcd_bitmap(x, UI_HDR_Y + 2, 6, 14, top_digit[c[0] == '.' ? 10 : c[0] - '0'], col, bg);
         else
             lcd_text(x, UI_HDR_Y + 2, c, 1, 2, col, bg);
+    }
+    if (!e && !s->ps && (all || was != top_mark)) {
+        x = (uint8_t)(box_x(0) + 38);
+        if (top_mark) lcd_bitmap(x, UI_HDR_Y + 2, 14, 14, top_mark == 2 ? chevron_bits : bolt_bits, col, bg);
+        else if (!all) lcd_fill(x, UI_HDR_Y + 2, 14, 14, bg);
     }
     scopy(shown[e], t); shown_fg[e] = col;
     lcd_bold = 0;
