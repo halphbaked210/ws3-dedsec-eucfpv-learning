@@ -79,7 +79,7 @@ static void theme_load(void)
         0xD6BA, 0xFFFF, 0x18C3, 0x5F42, 0x4800,
         0x81A1, 0xAA01, 0xD260, 0xFAC0, 0x8341, 0xAC61, 0xD560, 0xFE80, 0x2402, 0x2D42, 0x36A2, 0x3FE2,
         /* RED */
-        0xF986, 0xD8C3, 0x0000, 0xE0C3, 0x5A00,
+        0xC104, 0xD8C3, 0x0000, 0xE0C3, 0x5A00,
         0x7140, 0xA1A0, 0xD240, 0xFAC0, 0x72E0, 0xA400, 0xD540, 0xFE80, 0x1A80, 0x2380, 0x3480, 0x3D80
     };
     static uint8_t XD i, k;
@@ -304,7 +304,7 @@ static void badge(uint8_t p, uint8_t k)
     d[0] = (char)('1' + p); d[1] = 0;
     for (i = 0; i < 11; i++)
         lcd_fill((uint8_t)(x + 6 - HALF[i]), (uint8_t)(y + 8 + i), (uint8_t)(HALF[i] * 2 + 1), 1, 0x0000);
-    lcd_text((uint8_t)(x + 4), (uint8_t)(y + 10), d, 1, 1, 0xFFFF, 0x0000);
+    lcd_text((uint8_t)(x + 4), (uint8_t)(y + 10), d, 1, 1, 0x8C71, 0x0000);   /* a dull gray, so it does not shout */
 }
 
 /* box b (a header box, or port b - 3) painted in bg, its elements marked as wiped */
@@ -482,7 +482,7 @@ static void charge_bar(const ui_state_t *s) REENT
         sum += d >= BAR_SPAN ? 0 : BAR_SPAN - d;
     }
     w = n ? (uint8_t)(sum * (LCD_PX_W - 2) / ((uint32_t)n * BAR_SPAN)) : 0;
-    lcd_fill(1, BAR_Y, w, 2, s->run ? UI_C_NEON : th(R_DIM));
+    lcd_fill(1, BAR_Y, w, 2, !s->run ? th(R_DIM) : logo_th ? UI_C_NEON : 0x2E64);   /* GREEN: nearer the finished box's green */
     lcd_fill((uint8_t)(1 + w), BAR_Y, (uint8_t)(LCD_PX_W - 2 - w), 2, th(R_BOX));
 }
 
