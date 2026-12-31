@@ -17,7 +17,10 @@ LINK="--xram-size 65536 --code-size 65536"
 sdcc $CF -c test/s51/runner.c -o $W/runner.rel
 sdcc $CF -c test/s51/io.c -o $W/io.rel
 for m in ports menu portset theme rowbuf limits dbgscr cal ctl fmt cfg_pure input_pure buzz_pure chg sup stats usbq_pure; do sdcc $CF -c src/$m.c -o $W/$m.rel; done
-MODS=$(ls $W/*.rel | grep -v -e runner -e /io.rel -e /t_)
+# each test links only the modules it needs: with every module in it, the biggest test no longer fits the simulated 64 KB
+need_pure="ports theme rowbuf limits dbgscr cal ctl fmt cfg_pure input_pure buzz_pure sup stats usbq_pure"
+need_menu="menu rowbuf limits cal fmt cfg_pure sup"
+need_portset="portset cal cfg_pure"
 
 run() {   # $1 = image, $2 = output file, $3 = seconds; stops at the program's "EXIT" line
     rm -f "$2"
@@ -30,6 +33,8 @@ run() {   # $1 = image, $2 = output file, $3 = seconds; stops at the program's "
 fail=0
 for t in pure menu portset; do
     sdcc $CF -Dmain=test_main -c test/test_$t.c -o $W/t_$t.rel
+    eval "need=\$need_$t"
+    MODS=""; for m in $need; do MODS="$MODS $W/$m.rel"; done
     sdcc $CF $LINK $W/runner.rel $W/t_$t.rel $W/io.rel $MODS -o $W/t_$t.ihx >/dev/null
 done
 for t in pure menu portset; do run $W/t_$t.ihx $W/o_$t 1500 & done   # the three simulators side by side: as long as the slowest

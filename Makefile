@@ -78,7 +78,7 @@ sim: $(BUILD)/sim_app
 
 # unit tests and a charge-logic trace on a simulated 8051 (16-bit int), needs SDCC's s51
 check-8051: $(BUILD)/version_build.h
-	test/run_8051.sh
+	sh test/run_8051.sh
 
 # static analysis: cppcheck (tools/cppcheck.sh)
 cppcheck:
