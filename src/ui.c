@@ -44,8 +44,6 @@ static uint8_t XD hdr_icon[3];                   /* the header icon on screen (s
 enum { BK_EMPTY = 0, BK_CELL, BK_FAULT };
 #define UI_C_NOENTRY 0xF800                      /* its do-not-enter sign: red, with a white bar */
 #define UI_C_DRAIN   0x2C9F                      /* the STORAGE word when STORAGE ICON is MULTI: blue */
-/* STORAGE ICON as a colour ramp + 1: 0 multi, the theme's own, blue or purple */
-#define SIND_RAMP    (settings.sind < 2 ? (settings.sind ? (uint8_t)(settings.theme + 1) : 0) : (uint8_t)(settings.sind * 2))
 #define UI_C_BONE    0xFFFF                      /* ROT: the input skull (#e8dcc8) */
 
 /* ROT screensaver: no battery anywhere, nothing running, no key changing anything for SAVER_AFTER control passes (about 3 min) */
@@ -686,7 +684,13 @@ static void element(const ui_state_t *s, uint8_t e) REENT
         if (tint) fg = tint == 2 ? UI_C_NEON : tint == 3 ? 0xFFFF : 0x0000;
         if (st == PS_BLEED && !s->ps) {              /* draining: on a storage setting (3.80 or 3.85 V) it says STORAGE; orange */
             if (s->volt == VOLT_3_80 || s->volt == VOLT_3_85) scopy(t, "STORAGE"); else scopy(t, "DRAIN");
-            fg = settings.sind ? ONE[(uint8_t)((uint8_t)(SIND_RAMP << 2) - 1)] : UI_C_DRAIN;   /* the word matches a locked colour */
+            {
+                static uint8_t XD sr;
+                sr = (uint8_t)(settings.sind << 1);
+                if (settings.sind == 1) sr = (uint8_t)(settings.theme + 1);
+                fg = UI_C_DRAIN;                                    /* the word on MULTI */
+                if (sr) fg = ONE[(uint8_t)((uint8_t)(sr << 2) - 1)];    /* a locked colour: the word matches */
+            }
         }
         if (ROT) {                                   /* ROT: small, under the eye; from x + 7, so that "STORAGE" (7) fits the cell */
             static uint8_t XD n;
@@ -708,8 +712,10 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             c += st == PS_REST ? 3 : BREATH[(uint8_t)((uint8_t)(anim >> 5) % 21u)];
             /* a colour locked in PREFERENCES: draining, and resting on a storage setting, follow STORAGE INDICATOR; else CHARGE's */
             static uint8_t XD one;
-            if (st == PS_BLEED || (st == PS_REST && (s->volt == VOLT_3_80 || s->volt == VOLT_3_85))) one = SIND_RAMP;
-            else one = settings.bolt;
+            if (st == PS_BLEED || (st == PS_REST && (s->volt == VOLT_3_80 || s->volt == VOLT_3_85))) {
+                one = (uint8_t)(settings.sind << 1);
+                if (settings.sind == 1) one = (uint8_t)(settings.theme + 1);
+            } else one = settings.bolt;
             fg = one ? ONE[(uint8_t)((uint8_t)((uint8_t)(one - 1) << 2) + (c & 3))] : thv[(uint8_t)(5 + c)];
         }
         if (st == PS_FAULT) fg = s->blink ? UI_C_NOENTRY : bg;  /* errors blink */
