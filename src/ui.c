@@ -664,7 +664,6 @@ static void element(const ui_state_t *s, uint8_t e) REENT
             pad(t, 7);
             put(e, x + 7, y + 19, 1, fg, bg, t); return;
         }
-        pad(t, 6);
     } else {
         st &= 7;
         fg = tint == 2 ? UI_C_NEON : tint ? 0x0000 : th(R_DOT0 + st);
