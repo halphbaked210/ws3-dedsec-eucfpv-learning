@@ -178,10 +178,10 @@ static void corners(uint8_t bottom)
 static void rim(uint16_t c)
 {
     static uint8_t XD i, k;
-    lcd_fill((uint8_t)(PN_X + 4), PN_Y, PN_W - 8, 1, c);
-    lcd_fill((uint8_t)(PN_X + 4), PN_Y + PN_H - 1, PN_W - 8, 1, c);
+    lcd_fill((uint8_t)(PN_X + 4), PN_Y, (uint8_t)(PN_W - 8), 1, c);
+    lcd_fill((uint8_t)(PN_X + 4), (uint8_t)(PN_Y + PN_H - 1), (uint8_t)(PN_W - 8), 1, c);
     lcd_fill(PN_X, PN_Y + 5, 1, PN_H - 10, c);
-    lcd_fill(PN_X + PN_W - 1, PN_Y + 5, 1, PN_H - 10, c);
+    lcd_fill((uint8_t)(PN_X + PN_W - 1), PN_Y + 5, 1, PN_H - 10, c);
     for (i = 1; i < 5; i++) {
         k = INSET[i];
         lcd_fill((uint8_t)(PN_X + k), (uint8_t)(PN_Y + i), 1, 1, c);
