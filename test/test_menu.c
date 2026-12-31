@@ -59,9 +59,9 @@ static void t_nav(void)
     CHECK(has(menu_text(1), "MAX IN A") && has(menu_text(2), "MIN IN V") && has(menu_text(3), "BELOW MIN") && has(menu_text(4), "REG MODE"));
     fresh(0); go(C_COLORS, 0);
     CHECK(has(menu_text(1), "THEME") && has(menu_text(1), "GREEN") && has(menu_text(2), "QUAD") && has(menu_text(3), "CHG ICON") && has(menu_text(3), "MULTI") && has(menu_text(4), "CHG DONE") && has(menu_text(5), "STOR ICON") && has(menu_text(6), "STOR DONE") && has(menu_text(0), "1/6"));
-    fresh(0); settings.portbeep = 1; settings.allbeep = 0; settings.remind = 1; settings.pwrbeep = 0; go(C_SOUNDS, 0);
+    fresh(0); settings.portbeep = 1; settings.allbeep = 0; settings.remind = 1; settings.pwrbeep = 0; settings.btnbeep = 1; go(C_SOUNDS, 0);
     CHECK(has(menu_text(1), "SOUND") && has(menu_text(1), "ON") && has(menu_text(2), "PORT DONE") && has(menu_text(2), "ON") && has(menu_text(3), "ALL DONE") && has(menu_text(3), "OFF"));
-    CHECK(has(menu_text(4), "DONE REMINDER") && has(menu_text(4), "ON") && has(menu_text(5), "POWER UP") && has(menu_text(5), "OFF") && has(menu_text(0), "1/5"));
+    CHECK(has(menu_text(4), "DONE REMINDER") && has(menu_text(4), "ON") && has(menu_text(5), "POWER UP") && has(menu_text(5), "OFF") && has(menu_text(6), "BUTTONS") && has(menu_text(6), "ON") && has(menu_text(0), "1/6"));
     fresh(0); go(C_COLORS, 0);
     menu_event(BACK); CHECK(menu_text(3)[0] == '>');          /* the cursor returns to the category it came from */
     fresh(0); down(C_DIAG);

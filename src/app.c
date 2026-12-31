@@ -301,13 +301,16 @@ static void menu_leave(void)
     ui_main_init();
 }
 
+/* a button press: its own switch in SOUNDS (and, like every plain sound, silent with SOUND off) */
+static void key_beep(void) { if (settings.btnbeep) buzz_play(PAT_KEY); }
+
 /* the beep and the close for a menu-like mode; MA_DIAG opens the diagnostics (only the menu can) */
 static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
 {
     if (a == MA_LOCKED) { if (settings.sound) buzz_play(PAT_ERROR); }   /* a menu's "no" is not an alarm */
-    else if (a == MA_DIAG && open) { open(); buzz_play(PAT_KEY); }
-    else if (a == MA_EXIT) { leave(); buzz_play(PAT_KEY); }
-    else if (a) buzz_play(PAT_KEY);
+    else if (a == MA_DIAG && open) { open(); key_beep(); }
+    else if (a == MA_EXIT) { leave(); key_beep(); }
+    else if (a) key_beep();
 }
 
 #ifdef NO_DIAG
@@ -362,10 +365,10 @@ static void summary_close(void) { screen = 0; ui_main_init(); }
 static void summary_key(uint8_t ev)
 {
     if (run && (ev == EV_B1_REP || ev == EV_B1_LONG)) {   /* B1 held: a stop, as on the main screen (not just closing this) */
-        stop_run(STOP_USER); buzz_play(PAT_KEY); summary_close();
+        stop_run(STOP_USER); key_beep(); summary_close();
         return;
     }
-    buzz_play(PAT_KEY);
+    key_beep();
     summary_close();
 }
 
@@ -376,7 +379,7 @@ static void handle_buttons(void)
     while ((ev = input_get()) != EV_NONE) {
         /* B1 held: a stop on every screen.  In the menu, port settings and diagnostics a held button repeats; the input also
            reports a long press at the 5th repeat (about 1 s) */
-        if (ev == EV_B1_LONG && run && screen && screen != SCR_SUMMARY) { stop_run(STOP_USER); buzz_play(PAT_KEY); continue; }
+        if (ev == EV_B1_LONG && run && screen && screen != SCR_SUMMARY) { stop_run(STOP_USER); key_beep(); continue; }
         if (screen == SCR_MENU) { menu_key(ev); continue; }
         if (screen == SCR_PORTS) { ports_key(ev); continue; }
         if (screen == SCR_SUMMARY) { summary_key(ev); continue; }
@@ -384,29 +387,29 @@ static void handle_buttons(void)
         if (screen) {                                    /* diagnostics: right = next page, left = previous, BACK = the menu */
             if (ev == EV_B2) show((uint8_t)(screen % DBG_PAGES + 1));
             else if (ev == EV_B1) show((uint8_t)(screen == 1 ? DBG_PAGES : screen - 1));
-            else if (ev == EV_BACK) { show(SCR_MENU); buzz_play(PAT_KEY); }
+            else if (ev == EV_BACK) { show(SCR_MENU); key_beep(); }
             continue;
         }
 #endif
         if (cond) {                                      /* a condition is on the screen: the menu is the way out (DISABLE USB POWER) */
-            if (ev == EV_OK) { menu_enter(); buzz_play(PAT_KEY); }
-            else if (ev == EV_B1_LONG && run) { stop_run(STOP_USER); buzz_play(PAT_KEY); }   /* a stop is never lost behind a condition */
+            if (ev == EV_OK) { menu_enter(); key_beep(); }
+            else if (ev == EV_B1_LONG && run) { stop_run(STOP_USER); key_beep(); }   /* a stop is never lost behind a condition */
             continue;
         }
         switch (ev) {
         case EV_B1:
             if (!run) {
                 settings.cur = cal_ma_step_up(settings.cur);
-                buzz_play(PAT_KEY);
+                key_beep();
                 save_later();
             }
             break;
         case EV_B1_LONG:
             if (run) stop_run(STOP_USER); else start_run();
-            buzz_play(PAT_KEY);
+            key_beep();
             break;
-        case EV_OK: menu_enter(); buzz_play(PAT_KEY); break;
-        case EV_B2_LONG: ports_enter(); buzz_play(PAT_KEY); break;
+        case EV_OK: menu_enter(); key_beep(); break;
+        case EV_B2_LONG: ports_enter(); key_beep(); break;
         case EV_B2:
             if (run) {                                   /* charging: what the cells show (current, mAh, time to full, health) */
                 view = (uint8_t)((view + 1) & 3);
@@ -416,7 +419,7 @@ static void handle_buttons(void)
                 if (settings.volt == VOLT_4_35 && !settings.hv) settings.volt++;
                 save_later();
             }
-            buzz_play(PAT_KEY);
+            key_beep();
             break;
         }
     }
