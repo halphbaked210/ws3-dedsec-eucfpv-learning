@@ -7,7 +7,7 @@
 #include "board.h"
 
 #define CFG_ADDR     0x0600           /* the last sector of a 2 KB settings area (some units have only 2 KB) */
-#define CFG_LAYOUT   0xC0             /* change it whenever cfg_t or the page changes: an old page then loads the defaults (0xB5: check byte
+#define CFG_LAYOUT   0xC1             /* change it whenever cfg_t or the page changes: an old page then loads the defaults (0xB5: check byte
                                          added; 0xB6: the theme byte became hv, ALLOW 4.35V;
                                          0xB7: theme added; 0xB8: bolt added;
                                          0xB9: storage indicator and storage done added;
@@ -15,7 +15,7 @@
                                          0xBC: quad colour added;
                                          0xBD: purple theme, all storage colours;
                                          0xBE: DONE REMINDER and POWER UP;
-                                         0xBF: PORT DONE and ALL DONE; 0xC0: BUTTONS) */
+                                         0xBF: PORT DONE and ALL DONE; 0xC0: BUTTONS; 0xC1: FINISH SCREEN) */
 
 typedef struct {
     uint8_t cur;                      /* charge current, iu: 21..91 (0.3..1.3 A) */
@@ -38,6 +38,7 @@ typedef struct {
     uint8_t portbeep;                 /* 1 (default): a double beep when one port finishes (SOUND on) */
     uint8_t allbeep;                  /* 1 (default): the triple beep when every cell is full (SOUND on) */
     uint8_t btnbeep;                  /* 1 (default): a beep on each button press (SOUND on) */
+    uint8_t endscr;                   /* 1 (default): the finish screen opens when every cell is full */
 } cfg_t;
 
 extern cfg_t XD settings;

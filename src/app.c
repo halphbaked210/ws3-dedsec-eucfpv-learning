@@ -470,7 +470,7 @@ static void end_of_run(void)
     if (!done) {                                     /* every cell is full: the finale and the summary */
         done = 1; fin_packs = stats.packs; ask_s = now_s;
         if (settings.allbeep) buzz_play(PAT_FINALE);
-        if (!screen && !cond) summary_open();
+        if (settings.endscr && !screen && !cond) summary_open();   /* FINISH SCREEN: off = the six OK cells stay */
         return;
     }
     if (settings.volt > VOLT_4_35) return;
