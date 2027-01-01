@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WS3 Unlocked</title>
+<title>EUCFPV · WhoopStor V3</title>
 <!--
   OpenWS3 in the browser: a monitor and control panel for the charger (ports, start / stop, charge current and voltage), a firmware
   updater, and, in the Advanced view, the limiter and the event log.  (OpenWS3's developer mode, which switched every output
@@ -14,21 +14,10 @@
 -->
 <style>
 :root {
-  --bg: #f4f5f7; --card: #ffffff; --line: #dde0e6; --text: #1c2026; --dim: #6a717d;
-  --accent: #2563eb; --good: #15803d; --warn: #b45309; --bad: #c62828; --bad-bg: #fde8e8; --warn-bg: #fdf3e1;
-  --track: #e3e6eb; --spark: #2563eb; --discord: #5865f2; --discord-dark: #4752c4;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111317; --card: #1a1d23; --line: #2b2f37; --text: #e6e8ec; --dim: #8b929e;
-    --accent: #5b8def; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --bad-bg: #3a1c1c; --warn-bg: #3a2f17;
-    --track: #2b2f37; --spark: #5b8def; --discord: #5865f2; --discord-dark: #4752c4;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #111317; --card: #1a1d23; --line: #2b2f37; --text: #e6e8ec; --dim: #8b929e;
-  --accent: #5b8def; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --bad-bg: #3a1c1c; --warn-bg: #3a2f17;
-  --track: #2b2f37; --spark: #5b8def; --discord: #5865f2; --discord-dark: #4752c4;
+  color-scheme: dark;
+  --bg: #070907; --card: #0c100c; --line: #1d3a18; --text: #eef4ec; --dim: #9aa89a;
+  --accent: #39ff14; --good: #39ff14; --warn: #ffb000; --bad: #ff4a3d; --bad-bg: #3a1c1c; --warn-bg: #1a1405;
+  --track: #1d2a1b; --spark: #39ff14;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -42,7 +31,7 @@ header a.guide:hover { color: var(--accent); text-decoration: underline; }
 button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #041002; font-weight: 800; }
 button.danger { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
 main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
 #banner { display: none; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--warn); background: var(--warn-bg); }
@@ -74,7 +63,7 @@ input[type=number] { width: 72px; padding: 4px 6px; border: 1px solid var(--line
 .applied.on { color: var(--good); }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; }
-.seg button.on { background: var(--accent); color: #fff; }
+.seg button.on { background: var(--accent); color: #041002; }
 .toggles { display: flex; flex-wrap: wrap; gap: 18px; }
 .hint { color: var(--dim); font-size: 12px; margin-top: 8px; }
 .locked main .devonly { opacity: .55; pointer-events: none; }
@@ -101,13 +90,6 @@ select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-
 select:disabled { opacity: .45; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 14px; }
 .actions label { color: var(--dim); font-size: 12px; margin-right: 6px; }
-.card.join { border-color: var(--discord); }
-.card.join h2 { color: var(--discord); }
-a.bigbtn { display: inline-block; padding: 12px 24px; border-radius: 8px; background: var(--discord); color: #fff; font-weight: 700;
-  font-size: 16px; text-decoration: none; }
-a.bigbtn:hover { background: var(--discord-dark); }
-header a.disc { color: var(--discord); font-weight: 600; text-decoration: none; padding: 6px 4px; }
-header a.disc:hover { text-decoration: underline; }
 .big { font-size: 22px; font-weight: 600; }
 progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--accent); }
 #fwMsg { margin-top: 8px; }
@@ -119,7 +101,7 @@ progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--acce
 .kv.wide { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .kv.wide small { display: block; margin: 2px 0 0; }
 .kv.wide .tag { margin: 4px 0 0; }
-.chip { padding: 3px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; text-decoration: none; }
+.chip { padding: 3px 10px; border-radius: 999px; background: var(--accent); color: #041002; font-size: 12px; font-weight: 700; text-decoration: none; }
 .update { border: 2px solid var(--accent); }
 .update h2 { color: var(--accent); }
 .update p { margin: 0 0 4px; }
@@ -129,16 +111,31 @@ progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--acce
 #log li { padding: 3px 0; border-bottom: 1px solid var(--line); }
 #log li .num { color: var(--dim); margin-right: 10px; }
 @media (max-width: 720px) { .row2 { grid-template-columns: 1fr; } .ports { grid-template-columns: 1fr; } }
+.hero, .front { max-width: 600px; width: 100%; margin: 0 auto; }
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.hero .k { color: var(--accent); font-weight: 800; letter-spacing: 4px; font-size: 13px; }
+.hero .t { font-size: 44px; font-weight: 900; line-height: 1.1; }
+.hero img { width: 46%; max-width: 270px; border-radius: 12px; image-rendering: pixelated; }
+.card.notice { padding: 0; overflow: hidden; border: 2px solid var(--warn); background: var(--card); font-size: 16px; }
+.notice .top { background: var(--warn); color: #180f00; padding: 16px 18px; font-weight: 700; }
+.notice .top small { display: block; font-size: 13px; font-weight: 800; letter-spacing: 3px; }
+.notice .top strong { display: block; font-size: 26px; font-weight: 900; line-height: 1.2; margin: 4px 0 2px; }
+.notice p { margin: 0 18px; padding: 10px 0; border-top: 1px solid #3a2c08; }
+.notice .top + p { border-top: 0; }
+ol.tiles { list-style: none; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; counter-reset: t; font-size: 16px; }
+ol.tiles li { background: #121a11; border-radius: 12px; padding: 12px; counter-increment: t; }
+ol.tiles li::before { content: "0" counter(t); display: block; color: var(--accent); font-size: 24px; font-weight: 800; }
+#bInstall { width: 100%; padding: 14px; font-size: 19px; border-radius: 12px; }
+.credits { font: 13px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.credits h2 { font-size: 16px; color: var(--accent); }
+.credits a { color: var(--text); font-weight: 700; }
 </style>
 </head>
 <body>
 <header>
-  <h1>WS3 Unlocked</h1>
+  <h1>EUCFPV</h1>
   <span id="conn">not connected</span>
   <a id="updChip" class="chip" href="#fwcard" hidden>Update available</a>
-  <a class="guide" href="https://github.com/Pogaldock/ws3-unlocked/blob/rot-theme/GUIDE.md" target="_blank" rel="noopener">User guide</a>
-  <a class="guide" href="https://github.com/Pogaldock/ws3-unlocked/blob/rot-theme/SAFETY.md" target="_blank" rel="noopener">Safety</a>
-  <a class="disc" href="https://github.com/Pogaldock/ws3-unlocked/issues" target="_blank" rel="noopener">Report a problem</a>
   <button id="bConnect" class="primary">Connect</button>
   <span class="seg" id="view"><button id="bSimple">Simple</button><button id="bAdv">Advanced</button></span>
   <button id="bEnter" class="adv fwonly mononly" disabled>Enter dev mode</button>
@@ -153,52 +150,29 @@ progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--acce
     <p id="updText"></p>
     <div class="actions"><button id="bUpdate" class="primary">Update now</button></div>
   </section>
-  <section class="card notice">
-    <h2>Unofficial, experimental firmware</h2>
-    <p>WS3 Unlocked is a modified build of <a href="https://github.com/openws3/openws3" target="_blank" rel="noopener">OpenWS3</a>, the open
-      firmware for this charger, with a custom look and extra safety checks. It is not made or supported by VIFLY, nor by the OpenWS3 authors.
-      It has been tested in simulation and on one charger only. You are charging lithium cells with it, at your own risk:
-      read <a href="https://github.com/Pogaldock/ws3-unlocked/blob/rot-theme/SAFETY.md" target="_blank" rel="noopener">what was tested and what was not</a> first.</p>
-    <ul>
-      <li><b>Supervise the charger</b> the whole time it charges. Never leave it charging unattended or overnight.</li>
-      <li>Charge only cells in good condition, and pick the target voltage for the cell. 4.35 V is for high-voltage (HV) cells only, and is
-        available by default; if you charge only LiPo, switch it off in the menu (CHARGING, ALLOW 4.35V = NO). Check the target on the
-        screen before every start.</li>
-      <li>Check a full cell with a multimeter after your first charges: rested 5 minutes it should read the target (4.17 to 4.23 V for 4.20 V, 4.32 to 4.38 V for 4.35 V).</li>
-      <li><b>Going back to VIFLY's firmware may not be possible</b>: no restore package has been tested. Only this page and OpenWS3 are known to install on it.</li>
-      <li>It is made for the <b>WhoopStor V3</b> charger only. See the <a href="https://github.com/Pogaldock/ws3-unlocked/blob/rot-theme/GUIDE.md" target="_blank" rel="noopener">user guide</a> for how to use it.</li>
-    </ul>
+  <div class="hero">
+    <div><div class="k">EUCFPV · WHOOPSTOR V3</div><div class="t">Install.</div></div>
+    <img alt="The EUCFPV startup screen" src="data:image/png;base64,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">
+  </div>
+  <section class="card notice front">
+    <div class="top"><small>READ FIRST</small><strong>This is experimental firmware.</strong>Use at your own risk. Not made or supported by VIFLY.</div>
+    <p><b>WhoopStor V3 only.</b> Not sure it is a V3? Do not install.</p>
+    <p><b>Likely one-way.</b> No copy of your old firmware is kept.</p>
+    <p><b>Lightly tested.</b> In simulation and on very few chargers.</p>
+    <p><b>Verify your voltage.</b> Use a multimeter on your first few charges.</p>
   </section>
-  <section class="card join">
-    <h2>Questions and problems</h2>
-    <p>Problems with WS3 Unlocked go to its own issue page, not to OpenWS3 or VIFLY: they did not make these changes.
-      Say what the charger did, which supply and cells you used, and add a photo of diagnostics page 1.</p>
-    <div class="actions"><a class="bigbtn" href="https://github.com/Pogaldock/ws3-unlocked/issues" target="_blank" rel="noopener">Report a problem</a></div>
-  </section>
-  <section class="card welcome">
-    <h2>Already running WS3 Unlocked or OpenWS3?</h2>
-    <p>Plug the charger in with USB-C, press <b>Connect</b> and pick <i>WS3 Unlocked</i> (or <i>OpenWS3</i>) in the list.</p>
+  <section class="card welcome front">
     <p id="noHid" class="badge" hidden>This browser cannot talk to USB devices: use Chrome, Edge or another Chromium browser.</p>
-  </section>
-  <section class="card welcome">
-    <h2>Install WS3 Unlocked on your charger</h2>
-    <p id="newest" hidden></p>
-    <div class="check">
-      <p><b>Before you install, check that this charger is a WhoopStor V3</b> (six ports, a 160 x 80 colour screen, two buttons, USB-C).
-        WS3 Unlocked is written for that board. On another charger, or another hardware revision, it can drive the power stage wrongly.
-        If you are not sure, do not install it.</p>
-      <p>Installing replaces the firmware now on the charger, and this page cannot keep a copy of it. <b>No way back to the manufacturer's firmware has been tested: treat installing as one-way.</b> OpenWS3 and earlier WS3 Unlocked builds can be installed again. Take all cells out of the charger first.</p>
-    </div>
-    <p>Only the USB-C cable and this page are needed.</p>
-    <ol class="steps">
-      <li>Unplug the USB-C cable from the charger.</li>
-      <li>Press and <b>hold the left button</b> (the one for start / stop / current set).</li>
-      <li>Keep holding it and plug the USB-C cable in. The screen stays dark; you can let go.</li>
-      <li>Press the button below and pick the new entry in the list.</li>
+    <p id="newest" class="hint" hidden></p>
+    <ol class="tiles">
+      <li>Take all batteries out and unplug the USB-C cable</li>
+      <li>Hold the <b>left button</b></li>
+      <li>Keep holding, plug USB-C in. The screen stays dark</li>
+      <li>Click below and pick the new device</li>
     </ol>
     <div class="actions"><button id="bInstall" class="primary">Select the charger</button></div>
-    <p class="hint">Nothing is changed until you confirm on the next screen. If the list is empty, repeat steps 1 to 3 (hold the button
-      before plugging in, and use a data-capable cable).</p>
+    <p class="hint">Nothing changes until you confirm on the next screen. Empty list? Repeat steps 1 to 3 with a data cable.</p>
+    <p class="hint">Already installed? Plug in, press <b>Connect</b> and pick <i>WS3 Unlocked</i> (its USB name).</p>
     <details>
       <summary>Linux: no device in the list?</summary>
       <p>The browser needs access to the device. Once, as root, then replug the unit:</p>
@@ -288,7 +262,7 @@ sudo udevadm control --reload-rules</pre>
       <label><input type="checkbox"> I will <b>supervise every charge</b>, on a non-flammable surface, never unattended or overnight.</label><br>
       <label><input type="checkbox"> I will check a rested full cell with a <b>multimeter</b> (or a cell checker I trust) before relying on the
         voltages, and check the target voltage on the screen before every start.</label><br>
-      <label><input type="checkbox"> I understand this is <b>unofficial firmware, written largely with an AI assistant and tested on one charger</b>,
+      <label><input type="checkbox"> I understand this is <b>unofficial firmware, written largely with an AI assistant and tested on very few chargers</b>,
         and that going back to VIFLY's firmware may not be possible.</label><br>
       <label><input type="checkbox"> I install it <b>at my own risk</b>: there is no warranty, and its author takes no responsibility for damage,
         fire or injury.</label>
@@ -301,10 +275,16 @@ sudo udevadm control --reload-rules</pre>
     </div>
     <progress id="fwProg" max="100" value="0" hidden></progress>
     <div id="fwMsg" class="hint"></div>
-    <p class="hint">A running WS3 Unlocked or OpenWS3 restarts into its loader by itself, takes the new firmware and starts again (not while charging).
+    <p class="hint">A charger running this firmware or OpenWS3 restarts into its loader by itself, takes the new firmware and starts again (not while charging).
       Do not unplug the charger meanwhile. If an update is ever interrupted, hold the left button while plugging in USB-C and install again.
       "Check the unit" only reads: it restarts the charger into its loader, reports the chip and the area it keeps its settings in, and
       starts the firmware again.</p>
+  </section>
+  <section class="card credits front">
+    <h2>&gt; CREDITS</h2>
+    <b>EUCFPV firmware</b>, forked from <a href="https://github.com/highrup/ws3-dedsec" target="_blank" rel="noopener">DedSec WS3</a> by highrup<br>
+    Built on <a href="https://github.com/Pogaldock/ws3-unlocked" target="_blank" rel="noopener">WS3 Unlocked</a> by SYMBIOZE, based on <a href="https://github.com/openws3/openws3" target="_blank" rel="noopener">OpenWS3</a><br>
+    Built with Claude · MIT License
   </section>
 </main>
 <script>
@@ -611,7 +591,7 @@ async function ispWrite(image, progress) {          // erase and program the who
   const eeBase = chip && chip.length > 15 ? chip[15] * 256 : 0;   // where the settings area starts (0: none)
   if (blocks.length * 128 > CODE_LIMIT) throw new Error('the image (' + blocks.length * 128 + ' bytes) is larger than the firmware area (' + CODE_LIMIT + ' bytes): not written');
   if (eeBase && blocks.length * 128 > eeBase) throw new Error('the image (' + blocks.length * 128 + ' bytes) would reach the settings area at ' + eeBase + ': not written');
-  if (eeBase !== TESTED_EE_BASE && !confirm('This unit does not look like the one WS3 Unlocked was tested on: its settings area ' +
+  if (eeBase !== TESTED_EE_BASE && !confirm('This unit does not look like the one this firmware was tested on: its settings area ' +
       (eeBase ? 'starts at ' + eeBase + ' (' + ((0x10000 - eeBase) / 1024).toFixed(1) + ' KB)' : 'is missing') + ', the tested unit\'s starts at ' + TESTED_EE_BASE +
       ' (3.0 KB). It may be another hardware revision or another board.\nInstall anyway?')) throw new Error('stopped: the unit differs from the tested one');
   await ispCmd(0x01, [0, 0, 0, 0, 0, 0, 0x80]);
@@ -659,7 +639,7 @@ function fwShow() {
     rows.push(['On the charger', installed() || (inDev() ? 'developer mode: not shown' : p1.ver ? '…' : 'an earlier OpenWS3 build (no version)'), '', tag[0], tag[1]]);
   }
   if (BUNDLED) rows.push(['Newest (in this page)', bundledText(), 'built ' + BUNDLED.built + ', ' + (BUNDLED.size / 1024).toFixed(1) + ' KB, SHA-256 ' + BUNDLED.sha256, bundledOk ? 'checked' : 'not checked', bundledOk ? 'ok' : 'upd']);
-  if (fw && !(BUNDLED && fw.name === 'WS3 Unlocked ' + bundledText())) rows.push(['Selected file', fw.name, (used / 1024).toFixed(1) + ' KB']);
+  if (fw && !(BUNDLED && fw.name === 'EUCFPV ' + bundledText())) rows.push(['Selected file', fw.name, (used / 1024).toFixed(1) + ' KB']);
   else if (!fw) rows.push(['Firmware', 'choose a file (.bin) to install']);
   rows.push(...chipRows());
   kvSet($('fwKv'), rows);
@@ -710,10 +690,10 @@ $('bFlash').onclick = async () => {
   if (!ackOk()) { fwStatus('Tick the five boxes above the button first.', true); $('ack').scrollIntoView({ block: 'center' }); return; }
   let hash = '';
   try { hash = await sha256hex(fw.data); } catch (e) { fwStatus('Could not compute the SHA-256 of the image: open the page in Chrome or Edge.', true); return; }
-  if (BUNDLED && fw.name === 'WS3 Unlocked ' + bundledText() && hash !== BUNDLED.sha256) { fwStatus('The image does not match its SHA-256: not written.', true); return; }
+  if (BUNDLED && fw.name === 'EUCFPV ' + bundledText() && hash !== BUNDLED.sha256) { fwStatus('The image does not match its SHA-256: not written.', true); return; }
   if (kind === 'fw' && (!p1 || p1.run || inDev())) { fwStatus(p1 && p1.run ? 'Stop charging first.' : 'Leave developer mode first.', true); return; }
   if (!confirm('Replace the firmware on the charger with ' + fw.name + '?\nSHA-256 ' + hash + (kind === 'isp' ? '\nThe current firmware will be erased.' : '') +
-               '\nWS3 Unlocked is unofficial, experimental firmware made for the WhoopStor V3 only: continue only if this is one.' +
+               '\nEUCFPV is unofficial, experimental firmware made for the WhoopStor V3 only: continue only if this is one.' +
                '\nDo not unplug the charger until it has restarted.')) return;
   busy = true; fwShow();
   const prog = $('fwProg');
@@ -740,14 +720,14 @@ $('bFlash').onclick = async () => {
   busy = false; prog.hidden = true; fwShow();
 };
 let bundledOk = false;                               // the embedded image matches the SHA-256 written next to it (checked at load)
-const useBundled = () => { if (bundledOk) fwSet('WS3 Unlocked ' + bundledText(), Uint8Array.from(atob(BUNDLED.data), c => c.charCodeAt(0))); };
+const useBundled = () => { if (bundledOk) fwSet('EUCFPV ' + bundledText(), Uint8Array.from(atob(BUNDLED.data), c => c.charCodeAt(0))); };
 if (BUNDLED) {
   sha256hex(Uint8Array.from(atob(BUNDLED.data), c => c.charCodeAt(0))).then(h => {
     bundledOk = h === BUNDLED.sha256;
     if (bundledOk) { useBundled(); fwShow(); }
     else fwStatus('The firmware inside this page is damaged (its SHA-256 does not match): download the page again.', true);
   }).catch(e => fwStatus('Could not check the firmware inside this page (' + e.message + '): open the page in Chrome or Edge.', true));
-  $('newest').textContent = 'The newest firmware, in this page: WS3 Unlocked ' + bundledText() + ', built ' + BUNDLED.built + '.';
+  $('newest').textContent = 'The newest firmware, in this page: EUCFPV ' + bundledText() + ', built ' + BUNDLED.built + '.';
   $('newest').hidden = false;
 } else $('bFile').classList.remove('adv');           // a page without an image: everyone chooses a file
 $('bUpdate').onclick = () => { useBundled(); $('bFlash').click(); };   // the usual confirmation follows
