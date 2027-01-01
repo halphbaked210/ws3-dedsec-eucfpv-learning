@@ -1,5 +1,5 @@
 # OpenWS3: open firmware for the WhoopStor V3.
-#   make          build build/fw.bin (SDCC >= 4.x, mcs51) and build/openws3.html, the web tool with the firmware inside
+#   make          build build/fw.bin (SDCC >= 4.x, mcs51) and build/EUCFPV-WhoopStor-V3.html, the web tool with the firmware inside
 #   make test     host unit tests (plain C, run on the PC)
 #   make screens  render the screens of the user guide into docs/screens (host build of the real screen code)
 #   make clean
@@ -18,7 +18,7 @@ HOSTCC ?= gcc
 CODE_LIMIT ?= 0xF400
 PURE    = src/ports.c src/menu.c src/portset.c src/theme.c src/rowbuf.c src/limits.c src/dbgscr.c src/cal.c src/ctl.c src/fmt.c src/cfg_pure.c src/input_pure.c src/buzz_pure.c src/chg.c src/sup.c src/stats.c src/usbq_pure.c
 
-all: $(BUILD)/fw.bin $(BUILD)/openws3.html
+all: $(BUILD)/fw.bin $(BUILD)/EUCFPV-WhoopStor-V3.html
 
 .DELETE_ON_ERROR:    # a failed step leaves no file behind that a second make would take as done
 
@@ -54,7 +54,7 @@ $(BUILD)/fw.bin: $(RELS)
 	@python3 tools/imgcheck.py $(BUILD) $(CODE_LIMIT) || { rm -f $(BUILD)/fw.bin $(BUILD)/fw.ihx; exit 1; }   # size, interrupt helpers
 	@python3 tools/stackcheck.py $(BUILD) 16 || { rm -f $(BUILD)/fw.bin $(BUILD)/fw.ihx; exit 1; }   # worst-case stack, from the code
 
-$(BUILD)/openws3.html: tools/openws3.html tools/bundle.py $(BUILD)/fw.bin
+$(BUILD)/EUCFPV-WhoopStor-V3.html: tools/openws3.html tools/bundle.py $(BUILD)/fw.bin
 	python3 tools/bundle.py $(BUILD)/fw.bin tools/openws3.html $@
 
 $(BUILD)/test_%: test/test_%.c $(PURE) $(wildcard src/*.h) test/check.h

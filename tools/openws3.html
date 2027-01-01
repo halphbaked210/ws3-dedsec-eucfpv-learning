@@ -172,7 +172,7 @@ ol.tiles li::before { content: "0" counter(t); display: block; color: var(--acce
     </ol>
     <div class="actions"><button id="bInstall" class="primary">Select the charger</button></div>
     <p class="hint">Nothing changes until you confirm on the next screen. Empty list? Repeat steps 1 to 3 with a data cable.</p>
-    <p class="hint">Already installed? Plug in, press <b>Connect</b> and pick <i>WS3 Unlocked</i> (its USB name).</p>
+    <p class="hint">Already installed? Plug in, press <b>Connect</b> and pick <i>EUCFPV WhoopStor V3</i> (older builds show <i>WS3 Unlocked</i>).</p>
     <details>
       <summary>Linux: no device in the list?</summary>
       <p>The browser needs access to the device. Once, as root, then replug the unit:</p>
@@ -453,7 +453,7 @@ async function connect(d) {
   p1 = p2 = p3 = out = null; ispRx.length = 0;
   dev.addEventListener('inputreport', kind === 'fw' ? onReport : ispOnReport);
   lastRx = performance.now();
-  $('conn').textContent = 'connected: ' + (dev.productName || 'WS3 Unlocked');
+  $('conn').textContent = 'connected: ' + (dev.productName || 'EUCFPV WhoopStor V3');
   fwShow();
 }
 function disconnected() {
