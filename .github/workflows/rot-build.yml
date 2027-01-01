@@ -48,9 +48,9 @@ jobs:
           used = len(data.rstrip(b'\xff'))
           print(f"Flash used: {used} of 65536 bytes ({used * 100 // 65536} %), {65536 - used} free")
           PY
-          cd build && sha256sum fw.bin openws3.html > SHA256SUMS && cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
+          cd build && sha256sum fw.bin EUCFPV-WhoopStor-V3.html > SHA256SUMS && cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with: { name: firmware, path: "build/fw.bin\nbuild/openws3.html\nbuild/SHA256SUMS", if-no-files-found: error }
+        with: { name: firmware, path: "build/fw.bin\nbuild/EUCFPV-WhoopStor-V3.html\nbuild/SHA256SUMS", if-no-files-found: error }
       # last, after the published files are built and uploaded: the 8051 simulator comes from the distribution's packages, so
       # nothing it installs can touch them; publish still needs this step to pass
       - name: Pure, menu and port-settings unit tests and the charge-logic trace on a simulated 8051 (16-bit int, as on the charger)
@@ -84,13 +84,13 @@ jobs:
       - name: Checksums still match
         run: cd out && sha256sum -c SHA256SUMS
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0
-        with: { subject-path: "out/fw.bin\nout/openws3.html" }
+        with: { subject-path: "out/fw.bin\nout/EUCFPV-WhoopStor-V3.html" }
       - name: Publish the installer
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', INPUT_VERSION: '${{ inputs.version }}' }
         run: |
           short=$(echo "$GITHUB_SHA" | cut -c1-8)
           notes="Built from commit $short by GitHub Actions, after every test passed. SHA-256 of the files is in SHA256SUMS; check the
-          build provenance with: gh attestation verify fw.bin -R $GITHUB_REPOSITORY. Download openws3.html, open it in Chrome or Edge,
+          build provenance with: gh attestation verify fw.bin -R $GITHUB_REPOSITORY. Download EUCFPV-WhoopStor-V3.html, open it in Chrome or Edge,
           press Connect, follow the install steps. Unofficial firmware that replaces VIFLY's: read SAFETY.md, supervise charging."
           ver="$INPUT_VERSION"; [ "$GITHUB_REF_TYPE" = tag ] && ver="$GITHUB_REF_NAME"
           if [ -n "$ver" ]; then                         # a version: its own release, kept; a "-beta" or "-rc" version is a pre-release
@@ -102,16 +102,17 @@ jobs:
             if [ "$ver" != "$want" ]; then echo "error: version $ver, but src/version.h says $want (what the charger reports)"; exit 1; fi
             if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$ver" >/dev/null 2>&1; then echo "error: release $ver exists already; it is never replaced"; exit 1; fi
             pre=""; case "$ver" in *-*) pre=--prerelease ;; esac
-            gh release create "$ver" out/fw.bin out/openws3.html out/SHA256SUMS LICENSE --target "$GITHUB_SHA" $pre \
-              --title "WS3 Unlocked $ver" --notes-file RELEASE_NOTES.md
+            gh release create "$ver" out/fw.bin out/EUCFPV-WhoopStor-V3.html out/SHA256SUMS LICENSE --target "$GITHUB_SHA" $pre \
+              --title "EUCFPV WhoopStor V3 $ver" --notes-file RELEASE_NOTES.md
             exit 0
           fi
           # rot-latest is updated in place (never deleted first), so its link always works
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/rot-latest" >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/rot-latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-            gh release upload rot-latest out/fw.bin out/openws3.html out/SHA256SUMS LICENSE --clobber
-            gh release edit rot-latest --title "WS3 Unlocked, latest build ($short)" --notes "$notes" --prerelease
+            gh release upload rot-latest out/fw.bin out/EUCFPV-WhoopStor-V3.html out/SHA256SUMS LICENSE --clobber
+            gh release delete-asset rot-latest openws3.html --yes 2>/dev/null || true   # the old file name: never leave a stale copy
+            gh release edit rot-latest --title "EUCFPV WhoopStor V3, latest build ($short)" --notes "$notes" --prerelease
           else
-            gh release create rot-latest out/fw.bin out/openws3.html out/SHA256SUMS LICENSE --target "$GITHUB_SHA" --prerelease \
-              --title "WS3 Unlocked, latest build ($short)" --notes "$notes"
+            gh release create rot-latest out/fw.bin out/EUCFPV-WhoopStor-V3.html out/SHA256SUMS LICENSE --target "$GITHUB_SHA" --prerelease \
+              --title "EUCFPV WhoopStor V3, latest build ($short)" --notes "$notes"
           fi
