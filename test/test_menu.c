@@ -48,7 +48,7 @@ static void t_nav(void)
     fresh(0);
     CHECK(menu_event(OK) == MA_CHANGED);                      /* open CHARGING */
     CHECK(has(menu_text(0), "CHARGING") && has(menu_text(0), "1/5") && has(menu_text(0), "HOLD:BACK"));
-    CHECK(has(menu_text(1), "VOLTAGE") && has(menu_text(2), "CURRENT") && has(menu_text(3), "ALLOW 4.35V") && has(menu_text(3), "NO") && has(menu_text(4), "USB OFF") && has(menu_text(5), "FINISH SCREEN"));
+    CHECK(has(menu_text(1), "VOLTAGE") && has(menu_text(2), "CURRENT") && has(menu_text(3), "ALLOW 4.35V") && has(menu_text(3), "NO") && has(menu_text(4), "USB OFF") && has(menu_text(5), "ALL DONE SCREEN"));
     menu_event(LEFT_SHORT); CHECK(has(menu_text(0), "5/5"));  /* wraps inside the category too */
     CHECK(menu_event(BACK) == MA_CHANGED);                    /* back to the categories, the cursor on CHARGING */
     CHECK(has(menu_text(0), "MENU") && has(menu_text(0), "1/5") && menu_text(1)[0] == '>');

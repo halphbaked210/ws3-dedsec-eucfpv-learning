@@ -19,7 +19,7 @@ static const char *const CAT_LABEL[CAT_DIAG] = { "CHARGING", "LIMITS", "COLORS",
 #else
 static const char *const CAT_LABEL[NCATS] = { "CHARGING", "LIMITS", "COLORS", "SOUNDS", "DIAGNOSTICS" };
 #endif
-static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "ALLOW 4.35V", "USB OFF", "FINISH SCREEN", "MAX IN A", "MIN IN V", "BELOW MIN", "REG MODE", "THEME", "QUAD", "CHG ICON", "CHG DONE", "STOR ICON", "STOR DONE", "SOUND", "PORT DONE", "ALL DONE", "DONE REMINDER", "POWER UP", "BUTTONS" };
+static const char *const LABEL[NITEMS] = { "VOLTAGE", "CURRENT", "ALLOW 4.35V", "USB OFF", "ALL DONE SCREEN", "MAX IN A", "MIN IN V", "BELOW MIN", "REG MODE", "THEME", "QUAD", "CHG ICON", "CHG DONE", "STOR ICON", "STOR DONE", "SOUND", "PORT DONE", "ALL DONE", "DONE REMINDER", "POWER UP", "BUTTONS" };
 
 /* the setting each item edits, and the largest value of the plain choices (the current and the two limits step by their own rules) */
 static uint8_t XD *const CODE SLOT[NITEMS] = { &settings.volt, &settings.cur, &settings.hv, &settings.usb_off, &settings.endscr, &settings.ilim, &settings.vmin, &settings.vcut, &settings.lmode, &settings.theme, &settings.quad, &settings.bolt, &settings.cdone, &settings.sind, &settings.sdone, &settings.sound, &settings.portbeep, &settings.allbeep, &settings.remind, &settings.pwrbeep, &settings.btnbeep };

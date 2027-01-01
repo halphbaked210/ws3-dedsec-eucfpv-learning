@@ -15,7 +15,7 @@
                                          0xBC: quad colour added;
                                          0xBD: purple theme, all storage colours;
                                          0xBE: DONE REMINDER and POWER UP;
-                                         0xBF: PORT DONE and ALL DONE; 0xC0: BUTTONS; 0xC1: FINISH SCREEN) */
+                                         0xBF: PORT DONE and ALL DONE; 0xC0: BUTTONS; 0xC1: ALL DONE SCREEN) */
 
 typedef struct {
     uint8_t cur;                      /* charge current, iu: 21..91 (0.3..1.3 A) */
